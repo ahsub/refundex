@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .greeks import Greeks
+from .health import HealthFlag
 from .positions import OpenPosition
 
 log = logging.getLogger(__name__)
@@ -51,15 +52,17 @@ def export_snapshot(
     positions: list[OpenPosition],
     greeks_by_con_id: dict[int, Greeks],
     output_path: str | Path,
+    health_flags: list[HealthFlag] | None = None,
 ) -> Path:
-    """Schreibt einen vollständigen Snapshot (Positionen + Greeks) als JSON.
+    """Schreibt einen vollständigen Snapshot (Positionen + Greeks + Health-Flags) als JSON.
 
     Struktur:
     {
       "generatedAt": "2026-08-25T14:32:00Z",
       "source": "ib_gateway_on_demand",
       "positionCount": 3,
-      "positions": [ {...}, {...}, ... ]
+      "positions": [ {...}, {...}, ... ],
+      "healthFlags": [ {...}, ... ]   // nur enthalten, wenn health_flags übergeben wurde
     }
     """
     output_path = Path(output_path)
@@ -75,8 +78,16 @@ def export_snapshot(
         ],
     }
 
+    if health_flags is not None:
+        snapshot["healthFlags"] = [
+            {"conId": f.con_id, "symbol": f.symbol, "flagType": f.flag_type, "message": f.message}
+            for f in health_flags
+        ]
+
     with output_path.open("w", encoding="utf-8") as f:
         json.dump(snapshot, f, indent=2, ensure_ascii=False)
 
     log.info(f"Snapshot geschrieben: {output_path} ({len(positions)} Positionen)")
+    if health_flags:
+        log.info(f"  {len(health_flags)} Health-Flag(s) ausgelöst.")
     return output_path
