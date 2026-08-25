@@ -1,0 +1,5 @@
+# broker/ — On-Demand IB-Gateway-Anbindung
+# ib_insync ist tot (Maintainer verstorben, Repo archiviert) — ib_async
+# ist der aktiv gepflegte Nachfolger. API gegen ib_async 2.1.0 verifiziert
+# (24.08.2026).
+ib_async>=2.1.0
