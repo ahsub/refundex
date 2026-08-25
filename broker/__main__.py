@@ -23,6 +23,7 @@ from pathlib import Path
 from .connection import DEFAULT_CLIENT_ID, DEFAULT_HOST, DEFAULT_PORT_LIVE, DEFAULT_PORT_PAPER, ib_connection
 from .export import export_snapshot
 from .greeks import fetch_greeks_for_positions
+from .health import DEFAULT_DELTA_WARNING_THRESHOLD, DEFAULT_DTE_WARNING_THRESHOLD, run_health_checks
 from .positions import fetch_open_positions
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -48,6 +49,14 @@ def main() -> int:
         "--account", default="",
         help="Nur diesen Account abfragen (Default: alle unter diesem Login).",
     )
+    parser.add_argument(
+        "--dte-warning-days", type=int, default=DEFAULT_DTE_WARNING_THRESHOLD,
+        help=f"DTE-Warnschwelle in Tagen (Default: {DEFAULT_DTE_WARNING_THRESHOLD}).",
+    )
+    parser.add_argument(
+        "--delta-warning", type=float, default=DEFAULT_DELTA_WARNING_THRESHOLD,
+        help=f"Delta-Warnschwelle, absoluter Betrag (Default: {DEFAULT_DELTA_WARNING_THRESHOLD}).",
+    )
     args = parser.parse_args()
 
     output_path = args.output
@@ -65,7 +74,15 @@ def main() -> int:
         log.error(str(e))
         return 1
 
-    export_snapshot(positions, greeks_by_con_id, output_path)
+    health_flags = run_health_checks(
+        positions, greeks_by_con_id,
+        dte_warning_threshold_days=args.dte_warning_days,
+        delta_warning_threshold=args.delta_warning,
+    )
+    for flag in health_flags:
+        log.warning(f"[{flag.flag_type}] {flag.message}")
+
+    export_snapshot(positions, greeks_by_con_id, output_path, health_flags=health_flags)
     return 0
 
 
