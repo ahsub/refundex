@@ -4,6 +4,26 @@ backtest_2007_2026.py — UIQ Regime-Gate Backtest 2007–2026
 ===========================================================
 Backlog №34 (SWOT W7/O2/Go-Kriterium 2), 07.08.2026
 
+##########################################################################
+#  ÜBERHOLT — NICHT MEHR VERWENDEN (26.09.2026)                            #
+#                                                                          #
+#  Dieses Skript enthaelt einen LOOK-AHEAD-FEHLER (Schritt 5 unten):       #
+#      strat_A_ret = spy_ret * in_market_A                                 #
+#  Das Regime aus den VIX/VIX3M-Schlusskursen von Tag t wird auf die       #
+#  Rendite desselben Tages t angewendet (korrekt waere: Position fuer     #
+#  t+1, d. h. in_market.shift(1)). Dadurch sind die ausgewiesenen          #
+#  Kennzahlen stark ueberhoeht (Gate A Sharpe 1,66 am 07.08. bzw. 1,76     #
+#  am 26.08.2026; korrekt gerechnet ~0,74 vs. Buy & Hold ~0,75).           #
+#                                                                          #
+#  Ersatz:  ko-aggregator/analysis/regime_gate_backtest_v2.py (v2.1)       #
+#  Status:  UIQ-Suite SUITE.md 4.32, Backlog №34 "WIEDER GEÖFFNET —        #
+#           NICHT VALIDIERT"                                               #
+#                                                                          #
+#  Die Datei bleibt UNVERAENDERT in ihrer Rechenlogik erhalten, damit der  #
+#  fehlerhafte Lauf nachvollziehbar bleibt. Ausfuehrung nur noch mit dem   #
+#  ausdruecklichen Schalter --legacy-lookahead (s. Ende der Datei).        #
+##########################################################################
+
 ZWECK:
   Validiert die MSE-Regime-Klassifikation (VIX3M/VIX-Ratio-Schwellen 0.98/1.05
   + VIX>25 für BULL_FRAGILE) historisch gegen einen naiven Benchmark.
@@ -345,4 +365,11 @@ def main():
 
 
 if __name__ == '__main__':
+    # ÜBERHOLT (26.09.2026): Schutz gegen versehentliches Ausfuehren — s. Kopf.
+    if '--legacy-lookahead' not in sys.argv:
+        print("⛔ backtest_2007_2026.py ist ÜBERHOLT (Look-ahead-Fehler, s. Dateikopf).")
+        print("   Ersatz: ko-aggregator/analysis/regime_gate_backtest_v2.py")
+        print("   Nur zur Nachvollziehung des fehlerhaften Laufs: --legacy-lookahead")
+        sys.exit(2)
+    print("⚠️  LEGACY-LAUF MIT LOOK-AHEAD-FEHLER — Ergebnisse NICHT verwenden.\n")
     data = main()
