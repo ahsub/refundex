@@ -70,7 +70,7 @@ Browserbasierter deutscher Steuerassistent für Kunden IBKR-basierter Broker (Ca
 
 **Pages-Projekt:** `refundex-app` → erreichbar unter `refundex-app.pages.dev` (kostenlose CF-Subdomain inkl. HTTPS; Muster identisch zu UIQ: Projekt `underlyingiq-app` → underlyingiq-app.pages.dev + Custom Domain underlyingiq.com). Eine Custom Domain (Kandidat: refundex.de, ggf. refundex.com) ist optional und für die Beta nicht erforderlich — Entscheidung offen, siehe ROADMAP 3.5 (Monetarisierung/Außenauftritt). UIQ liegt getrennt in `ahsub/axel-scanner` (dort index.html + help.html) mit eigenem Pages-Projekt.
 
-**Versionierung:** kap.html trägt die Version im `<title>` (aktuell v151) — bei jeder Änderung hochzählen. Strategiedokumente tragen eigene Versionen mit Fortschreibungshistorie am Dokumentende.
+**Versionierung:** kap.html trägt die Version im `<title>` (aktuell v152) — bei jeder Änderung hochzählen. Strategiedokumente tragen eigene Versionen mit Fortschreibungshistorie am Dokumentende.
 
 ---
 
@@ -82,7 +82,7 @@ Der wichtigste wiederkehrende Betriebsprozess (Roadmap-Item 1.6). Reihenfolge ei
 2. **Wert eintragen in BEIDEN Rechenwelten** (bis Konsolidierung ROADMAP 2.1): `BASISZINS`-Konstante in kap.html **und** `vorabpauschale.py`. Drift zwischen beiden ist ein bekanntes Risiko (STRATEGIE W2).
 3. **Freibeträge prüfen:** Sparer-Pauschbetrag (Stand 2026: 1.000 € / 2.000 € zusammenveranlagt), 20.000-€-Grenze für Termingeschäfte ist seit JStG 2024 entfallen.
 4. **Rechtsänderungs-Review:** §20, §18 InvStG, §23 EStG, Anlage-KAP-Formularänderungen des neuen Jahres (Zeilennummern können sich verschieben!).
-5. **Regressionstest:** `cd engine && pytest tests/` (Soll: 173 bestanden, 30 übersprungen; mit `REFUNDEX_TESTDATEN` 203) und `node --test tests/test_kap.mjs tests/test_fifodoc.mjs` (Soll: 82) + ein Vorjahres-Referenzdatensatz durch kap.html laufen lassen und gegen bekannte Steuerbescheinigungs-Werte abgleichen.
+5. **Regressionstest:** `cd engine && pytest tests/` (Soll: 173 bestanden, 30 übersprungen; mit `REFUNDEX_TESTDATEN` 203) und `node --test tests/test_kap.mjs tests/test_fifodoc.mjs tests/test_einlesen.mjs` (Soll: 94) + ein Vorjahres-Referenzdatensatz durch kap.html laufen lassen und gegen bekannte Steuerbescheinigungs-Werte abgleichen.
 6. **Hilfe-Module aktualisieren** (refundex-docs), insbesondere `etf.md` (Basiszins) und `faq.md`.
 7. **Version hochzählen, deployen, ROADMAP.md-Item 3.2 abhaken.**
 

@@ -1006,6 +1006,8 @@ export function pruefeAktienbestand(dateien, jahr) {
  */
 export function pruefeOptionsbestand(dateien, jahr) {
   jahr = String(jahr); const vj = String(+jahr - 1), pos = {}, name = {}, meldung = new Set();
+  if (new Set(dateien.map(d => d.depot).filter(Boolean)).size > 1) meldung.add('Die Dateien gehören zu verschiedenen Konten. Bitte jedes Konto einzeln auswerten.');
+  for (const d of dateien) if (d.von.startsWith(jahr)) for (const h of d.hinweise || []) meldung.add(`Datei ${jahr}: ${h}`);
   const trades = alleTrades(dateien, 'trades');
   const imJahr = trades.filter(t => t.datum.startsWith(jahr));
   const vorjahr = dateien.filter(d => d.von.startsWith(vj) && d.offen), aktuell = dateien.filter(d => d.von.startsWith(jahr) && d.offen);
@@ -1066,29 +1068,97 @@ export function pruefeOptionsbestand(dateien, jahr) {
 //
 // Output-Schema: identisch zu parseActivityFlexCSV() für nahtlose Integration.
 
+const FLEX_DATUM = ['fromDate', 'toDate', 'tradeDate', 'dateTime', 'reportDate', 'settleDate', 'date', 'expiry', 'settleDateTarget', 'exDate', 'openDateTime', 'orderTime'];
+const FLEX_MIT_DATUM = ['FlexStatement', 'Trade', 'OptionEAE', 'CashTransaction', 'CorporateAction', 'StatementOfFundsLine', 'OpenPosition', 'PriorPeriodPosition', 'ConversionRate'];
+
+/**
+ * Flex-Query-XML lesen und vereinheitlichen. Alle Auswertungen (Anlage KAP, FIFO-Dokumentation) arbeiten mit dem Ergebnis.
+ * - Datum immer yyyy-MM-dd, Datum mit Zeit yyyy-MM-dd;HH:mm:ss
+ * - Tagesauszüge („Breakout by Day“) zu einem Auszug zusammengefasst
+ * - Cash Transactions ohne Ebene „Summary“: Die Einzelbuchungen (Detail) treten an ihre Stelle, die Summen sind gleich
+ * - Kurs 1 bei Fremdwährung: Tageskurs aus ConversionRates, sonst aus den Trades des Tages
+ * @returns {{doc, fehler: string, hinweise: string[]}} fehler: Datei nicht verwenden
+ */
+export function leseFlexXML(xmlText) {
+  const doc = new DOMParser().parseFromString(xmlText, 'application/xml'), hinweise = [], alle = s => [...doc.querySelectorAll(s)];
+  const ende = fehler => ({ doc, fehler, hinweise });
+  const kaputt = doc.querySelector('parsererror');
+  if (kaputt) return ende('XML konnte nicht geparst werden: ' + kaputt.textContent.slice(0, 200));
+  const auszuege = alle('FlexStatement');
+  if (!auszuege.length) return ende('Kein FlexStatement gefunden');
+
+  // Datumsangaben
+  for (const tag of FLEX_MIT_DATUM) for (const e of alle(tag)) for (const n of FLEX_DATUM) {
+    const v = (e.getAttribute(n) || '').trim(); if (!/\d/.test(v)) continue;
+    const t = /^(\d{4})-?(\d\d)-?(\d\d)(?:[;, T]?(\d\d):?(\d\d):?(\d\d).*)?$/.exec(v);
+    if (!t || t[2] < '01' || t[2] > '12' || t[3] < '01' || t[3] > '31') return ende(`Das Datumsformat wird nicht erkannt (${tag}, ${n}: „${v}“). Bitte in der Flex Query yyyy-MM-dd und HH:mm:ss einstellen und die Datei neu abrufen.`);
+    const neu = `${t[1]}-${t[2]}-${t[3]}` + (t[4] ? `;${t[4]}:${t[5]}:${t[6]}` : ''); if (neu !== v) e.setAttribute(n, neu);
+  }
+
+  // Konto und Basiswährung
+  if (new Set(auszuege.map(s => s.getAttribute('accountId'))).size > 1) return ende('Die Datei enthält mehrere Konten. Bitte für jedes Konto eine eigene Datei abrufen und einzeln auswerten.');
+  const basis = [...alle('AccountInformation').map(e => e.getAttribute('currency')), ...alle('StatementOfFundsLine').filter(e => e.getAttribute('levelOfDetail') === 'BaseCurrency').map(e => e.getAttribute('currency'))].find(c => c && c !== 'EUR');
+  if (basis) return ende(`Die Basiswährung des Kontos ist ${basis}. Refundex rechnet nur mit Konten in EUR, alle Beträge wären falsch.`);
+
+  // Tagesauszüge: Bewegungen aus allen Tagen, Bestände nur vom letzten Tag
+  if (auszuege.length > 1) {
+    const l = auszuege.sort((a, b) => a.getAttribute('fromDate').localeCompare(b.getAttribute('fromDate'))), letzter = l[l.length - 1], tag = d => Date.parse(d) / 864e5;
+    for (let i = 1; i < l.length; i++) {
+      const vor = l[i - 1].getAttribute('toDate'), ab = l[i].getAttribute('fromDate');
+      if (ab <= vor) return ende(`Die Auszüge in der Datei überschneiden sich (${vor} und ${ab}).`);
+      if (tag(ab) - tag(vor) > 5) hinweise.push(`In der Datei fehlen die Tage zwischen ${vor} und ${ab}.`);
+    }
+    for (const s of l) if (s !== letzter) for (const k of ['OpenPositions', 'CashReport']) for (const e of [...s.querySelectorAll(k)]) e.remove();
+    for (const s of l) { s.parentNode.appendChild(s); s.setAttribute('fromDate', l[0].getAttribute('fromDate')); s.setAttribute('toDate', letzter.getAttribute('toDate')); }
+  }
+
+  // Fehlende Abschnitte ergäben ohne Meldung 0 EUR. Ein leerer Abschnitt (keine Vorgänge) ist in Ordnung.
+  for (const [k, name] of [['Trades', 'Trades'], ['CashTransactions', 'Cash Transactions'], ['CorporateActions', 'Corporate Actions'], ['StmtFunds', 'Statement of Funds']])
+    if (!doc.querySelector(k)) hinweise.push(`Der Abschnitt „${name}“ fehlt in der Flex Query. Die Werte sind unvollständig.`);
+  if (!doc.querySelector('Trades > Trade') && ['Order', 'SymbolSummary', 'Lot', 'AssetSummary'].some(k => doc.querySelector('Trades > ' + k))) hinweise.push('Im Abschnitt „Trades“ fehlt die Ebene „Execution“. Käufe und Verkäufe sind nicht enthalten.');
+
+  const bar = alle('CashTransactions > CashTransaction');
+  if (bar.length && !bar.some(e => e.getAttribute('levelOfDetail') === 'SUMMARY')) {
+    if (bar.some(e => !e.getAttribute('levelOfDetail'))) hinweise.push('Im Abschnitt „Cash Transactions“ fehlt das Feld „Level of Detail“. Dividenden, Zinsen und Quellensteuer können doppelt gezählt sein.');
+    for (const e of bar) e.setAttribute('levelOfDetail', 'SUMMARY');
+  }
+
+  // Kurs 1 bei Fremdwährung (ältere IBKR-Auszüge im Statement of Funds)
+  const kurse = new Map(), ohne = new Set(), zahl = (e, n) => parseFloat((e.getAttribute(n) || '').replace(/,/g, ''));
+  const verdacht = ['Trade', 'CashTransaction', 'CorporateAction', 'StatementOfFundsLine'].flatMap(alle)
+    .filter(e => !['', 'EUR'].includes(e.getAttribute('currency') || '') && zahl(e, 'fxRateToBase') === 1 && ['amount', 'netCash', 'proceeds'].some(n => zahl(e, n)));
+  if (verdacht.length) {
+    for (const e of alle('Trade')) if (zahl(e, 'fxRateToBase') !== 1) kurse.set(e.getAttribute('currency') + e.getAttribute('tradeDate'), e.getAttribute('fxRateToBase'));
+    for (const e of alle('ConversionRate')) if (e.getAttribute('toCurrency') === 'EUR') kurse.set(e.getAttribute('fromCurrency') + e.getAttribute('reportDate'), e.getAttribute('rate'));
+    for (const e of verdacht) {
+      const d = (e.getAttribute('tradeDate') || e.getAttribute('reportDate') || e.getAttribute('date') || e.getAttribute('dateTime') || '').slice(0, 10), k = kurse.get(e.getAttribute('currency') + d);
+      if (k) e.setAttribute('fxRateToBase', k); else ohne.add(`${e.getAttribute('currency')} am ${d.split('-').reverse().join('.')}`);
+    }
+    if (ohne.size) hinweise.push(`Umrechnungskurs 1,00 bei Fremdwährung und kein Tageskurs in der Datei: ${[...ohne].join(', ')}. Bitte „Include Currency Rates“ in der Flex Query einschalten.`);
+  }
+  return ende('');
+}
+
 /**
  * @param {string} xmlText — vollständiger XML-String vom Flex Web Service
  * @returns {ActivityXMLResult}
  */
 export function parseActivityXML(xmlText) {
   // ── 1. XML parsen ──────────────────────────────────────────────
-  let doc;
-  try {
-    const parser = new DOMParser();
-    doc = parser.parseFromString(xmlText, 'application/xml');
-    const parseErr = doc.querySelector('parsererror');
-    if (parseErr) throw new Error('XML Parse-Fehler: ' + parseErr.textContent.slice(0, 200));
-  } catch (e) {
-    return { format: 'activity_xml', error: 'XML konnte nicht geparst werden: ' + e.message };
-  }
+  let doc, gelesen;
+  try { gelesen = leseFlexXML(xmlText); doc = gelesen.doc; } catch (e) { return { format: 'activity_xml', error: 'XML konnte nicht geparst werden: ' + e.message }; }
+  if (gelesen.fehler) return { format: 'activity_xml', error: gelesen.fehler };
 
   // ── 2. FlexStatement Meta-Daten ───────────────────────────────
   const stmt = doc.querySelector('FlexStatement');
-  if (!stmt) return { format: 'activity_xml', error: 'Kein FlexStatement gefunden' };
 
   const accountId = stmt.getAttribute('accountId') || '';
   const fromDate  = stmt.getAttribute('fromDate')  || '';
   const toDate    = stmt.getAttribute('toDate')    || '';
+  // Kontoinhaber, Kontoart und Broker, falls die Flex Query den Abschnitt „Account Information“ enthält
+  const info = [...doc.querySelectorAll('AccountInformation')].find(e => e.getAttribute('name') || e.getAttribute('accountType'));
+  const kontoName = (info?.getAttribute('name') || '').replace(/[<>&"]/g, ' ').trim(), art = info?.getAttribute('accountType') || '';
+  const inhaber = kontoName.split(/ and /i).map(n => n.trim()).filter(Boolean), isJoint = inhaber.length > 1 || /joint/i.test(info?.getAttribute('customerType') || '');
   const queryName = doc.querySelector('FlexQueryResponse')?.getAttribute('queryName') || '';
 
   // ── 3. Trades parsen ──────────────────────────────────────────
@@ -1237,6 +1307,7 @@ export function parseActivityXML(xmlText) {
   const istAktie = e => e.getAttribute('assetCategory') === 'STK';
   const zeilen = [...doc.querySelectorAll('StmtFunds > StatementOfFundsLine')], stufen = new Set(zeilen.map(e => e.getAttribute('levelOfDetail')));
   const optBestand = {
+    depot: accountId, hinweise: gelesen.hinweise,
     konto: !zeilen.length ? null : zeilen.filter(e => (!stufen.has('BaseCurrency') || e.getAttribute('levelOfDetail') === 'BaseCurrency') && e.getAttribute('currency') === 'EUR' &&
       (e.getAttribute('date') || '').startsWith(fromDate.slice(0, 4)) && e.getAttribute('assetCategory') === 'OPT' && ['BUY', 'SELL'].includes(e.getAttribute('activityCode'))).reduce((s, e) => s + z(e, 'amount'), 0),
     von: fromDate.replace(/-/g, ''),
@@ -1317,6 +1388,8 @@ export function parseActivityXML(xmlText) {
   return {
     format:       'activity_xml',
     accountId,
+    kontoName, isJoint, inhaber,
+    broker: !art ? '' : art === 'Broker Client' ? 'Vermittler' : 'IBKR',   // Vermittler: CapTrader, Lynx …
     queryName,
     fromDate,
     toDate,

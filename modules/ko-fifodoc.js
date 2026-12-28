@@ -6,7 +6,7 @@
  * vergleicht sie mit den Beständen des Brokers. Abweichungen stehen am Anfang der Datei.
  * Die Werte der Anlage KAP werden hier nicht berechnet, nur mit den Summen abgeglichen.
  */
-import { parseActivityXML, optionenAusDateien, pruefeOptionsbestand, vereinigeQstBuchungen, berechneAnrechenbareQst } from './ko-flex.js';
+import { parseActivityXML, leseFlexXML, optionenAusDateien, pruefeOptionsbestand, vereinigeQstBuchungen, berechneAnrechenbareQst } from './ko-flex.js';
 
 const EPS = 1e-6;
 const ziffern = d => String(d || '').replace(/\D/g, '');
@@ -20,7 +20,7 @@ const OPTION = ['OPT', 'FOP', 'WAR'];
 export function leseDatei(text) {
   const p = parseActivityXML(text);
   if (!p || p.error || !p.optBestand) return null;
-  const doc = new DOMParser().parseFromString(text, 'application/xml'), alle = s => [...doc.querySelectorAll(s)];
+  const { doc } = leseFlexXML(text), alle = s => [...doc.querySelectorAll(s)];
   const a = (e, n) => e.getAttribute(n) || '';
   const von = ziffern(p.fromDate).slice(0, 8), bis = ziffern(p.toDate).slice(0, 8);
   const trades = alle('Trades > Trade').filter(e => ['EXECUTION', ''].includes(a(e, 'levelOfDetail'))).map(e => ({
@@ -44,7 +44,7 @@ export function leseDatei(text) {
   const bargeld = alle('CashTransactions > CashTransaction').filter(e => a(e, 'levelOfDetail') === 'SUMMARY');
   const tag = e => ziffern(a(e, 'settleDate') || a(e, 'dateTime') || a(e, 'reportDate')).slice(0, 8);
   return {
-    konto: p.accountId, von, bis, trades, aktionen, waehrung, optBestand: p.optBestand, qst: p.qstBuchungen,
+    konto: p.accountId, broker: p.broker, von, bis, trades, aktionen, waehrung, optBestand: p.optBestand, qst: p.qstBuchungen,
     brutto: bargeld.filter(e => ['Dividends', 'Payment In Lieu Of Dividends'].includes(a(e, 'type')) && a(e, 'symbol'))
       .map(e => ({ datum: tag(e), symbol: a(e, 'symbol'), cur: a(e, 'currency'), betrag: zahl(e, 'amount'), eur: zahl(e, 'amount') * (zahl(e, 'fxRateToBase') || 1), aktion: a(e, 'actionID') })),
     zinsen: bargeld.filter(e => a(e, 'type') === 'Broker Interest Received')
@@ -210,6 +210,13 @@ export function rechneWaehrungen(dateien, jahr, stichtag) {
   return { je, saldo };
 }
 
+/** Gibt es nach dem Stichtag noch einen Werktag im Jahr? IBKR beendet Auszüge am letzten Handelstag, zum Beispiel am 30.12.2022. */
+function werktagNach(stichtag, jahr) {
+  const d = new Date(Date.UTC(+stichtag.slice(0, 4), +stichtag.slice(4, 6) - 1, +stichtag.slice(6, 8)));
+  for (d.setUTCDate(d.getUTCDate() + 1); d.getUTCFullYear() === +jahr; d.setUTCDate(d.getUTCDate() + 1)) if (d.getUTCDay() % 6) return true;
+  return false;
+}
+
 /** Alles für ein Steuerjahr zusammenstellen und mit den Brokerbeständen vergleichen. */
 export function erstelleModell(dateien, jahr) {
   jahr = String(jahr);
@@ -219,7 +226,7 @@ export function erstelleModell(dateien, jahr) {
   const letzte = eigene[eigene.length - 1], stichtag = letzte.bis < jahr + '1231' ? letzte.bis : jahr + '1231';
   const warnungen = [], genau = letzte.bis.startsWith(jahr);   // Endbestände gelten nur für das Ende der Datei
   for (let i = 1; i < l.length; i++) if (l[i].von <= l[i - 1].bis) warnungen.push(`Die Zeiträume zweier Dateien überlappen sich (${de(l[i - 1].von)} bis ${de(l[i - 1].bis)}, ${de(l[i].von)} bis ${de(l[i].bis)}).`);
-  if (new Set(l.map(d => d.konto)).size > 1) warnungen.push('Die Dateien gehören zu verschiedenen Konten.');
+  if (new Set(l.map(d => d.konto)).size > 1) warnungen.push('Die Dateien gehören zu verschiedenen Konten. Bitte jedes Konto einzeln auswerten.');
 
   const aktien = rechneAktien(l, jahr, stichtag), optionen = rechneKontrakte(l, jahr, stichtag), waehrung = rechneWaehrungen(l, jahr, stichtag);
   const best = l.map(d => d.optBestand), kap = optionenAusDateien(best, jahr);
@@ -262,7 +269,7 @@ export function erstelleModell(dateien, jahr) {
   if (Math.abs(s.praemien - kap.praemien) > .02 || Math.abs(s.kosten - kap.glattstellung) > .02 || Math.abs(s.gekauft - kap.gewinn - kap.verlust) > .02)
     warnungen.push('Die Summen der Optionen weichen von der Berechnung der Anlage KAP ab.');
   const folgejahr = l.some(d => d.von.startsWith(String(+jahr + 1)));
-  return { jahr, folgejahr, konto: letzte.konto, beginn: l[0].von, stichtag, vollstaendig: stichtag === jahr + '1231', warnungen: [...new Set(warnungen)], aktien, optionen, waehrung, dividenden, zinsen, s };
+  return { jahr, folgejahr, konto: letzte.konto, broker: letzte.broker, beginn: l[0].von, stichtag, vollstaendig: !werktagNach(stichtag, jahr), warnungen: [...new Set(warnungen)], aktien, optionen, waehrung, dividenden, zinsen, s };
 }
 
 // ── Darstellung ──────────────────────────────────────────────────────────────
@@ -288,7 +295,7 @@ export function baueDokument(docx, m, meta = {}) {
   };
   const zwischen = s.praemien + s.kosten + s.gekauft + s.dividenden + s.zinsen, stand = new Date().toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
   const k = [
-    new P({ heading: HeadingLevel.TITLE, spacing: { after: 160 }, children: [lauf(`FIFO-Dokumentation Kapitalerträge ${jahr} – CapTrader-Depot ${m.konto}${m.vollstaendig ? '' : ' (vorläufig)'}`, { bold: true, size: 28, color: '000000' })] }),
+    new P({ heading: HeadingLevel.TITLE, spacing: { after: 160 }, children: [lauf(`FIFO-Dokumentation Kapitalerträge ${jahr} – ${m.broker === 'IBKR' ? 'IBKR-Depot' : meta.broker ? meta.broker + '-Depot' : 'Depot'} ${m.konto}${m.vollstaendig ? '' : ' (vorläufig)'}`, { bold: true, size: 28, color: '000000' })] }),
     p(`${meta.inhaber ? meta.inhaber + ', ' : ''}${meta.gemeinsam ? 'Gemeinschaftskonto. Alle Beträge gelten für das gesamte Konto; auf jede Person entfällt die Hälfte.' : 'Einzelkonto.'} Erstellt am ${stand}.${m.vollstaendig ? '' : ` Datenstand: ${bis}.`}`)];
   if (m.warnungen.length) k.push(p('Bitte vor Verwendung klären:', { bold: true, color: 'C00000' }), ...m.warnungen.map(w => p('– ' + w, { color: 'C00000' })));
   k.push(h('1. Übersicht'), tab([7000, 2500, 2500], 1, [['Position', 'Betrag EUR', 'Nachweis'],

@@ -3,6 +3,10 @@
 class El {
   constructor(tag, attr, eltern) { this.tag = tag; this.attr = attr; this.eltern = eltern; this.kinder = []; this.textContent = ''; }
   getAttribute(n) { return n in this.attr ? this.attr[n] : null; }
+  setAttribute(n, v) { this.attr[n] = String(v); }
+  remove() { this.eltern.kinder = this.eltern.kinder.filter(k => k !== this); }
+  get parentNode() { return this.eltern; }
+  appendChild(k) { k.remove(); this.kinder.push(k); return k; }
   *alle() { for (const k of this.kinder) { yield k; yield* k.alle(); } }
   querySelectorAll(sel) {
     const [kind, vater] = sel.split('>').map(x => x.trim()).reverse();

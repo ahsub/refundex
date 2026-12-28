@@ -60,6 +60,10 @@ def berechne(jahr, pfade, personen=1, vortrag=None):
                 n = t.get('transactionID') or id(t)
                 if n in trades and trades[n].attrib != t.attrib: fehler.append(f'transactionID {n} steht bei verschiedenen Trades'); n = id(t)
                 trades[n] = t
+        bar = root.findall('.//CashTransaction')
+        if bar and not any(c.get('levelOfDetail', 'SUMMARY') == 'SUMMARY' for c in bar): fehler.append(f'{p}: Cash Transactions ohne Ebene „Summary“, Dividenden und Quellensteuer würden fehlen')
+        fremd = {e.get('currency') for e in root.iter('AccountInformation')} | {l.get('currency') for l in root.iter('StatementOfFundsLine') if l.get('levelOfDetail') == 'BaseCurrency'}
+        if fremd - {None, '', 'EUR'}: fehler.append(f'{p}: Basiswährung ist nicht EUR')
         if root.find('.//CorporateActions') is None: fehler.append(f'{p}: Abschnitt CorporateActions fehlt')
         lines += root.findall('.//StatementOfFundsLine')
     # Überlappende Exporte würden Dividenden, Zinsen und Währungen doppelt zählen
