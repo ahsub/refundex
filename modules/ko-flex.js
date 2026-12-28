@@ -890,7 +890,8 @@ export function berechneAnrechenbareQst(buchungen, jahr) {
  * Die App rechnet Optionen als Stillhaltergeschäfte (Verkauf = Prämie). Für gekaufte
  * Optionen wäre das falsch. Diese Prüfung meldet sie und alle Fälle, in denen der
  * Anfangsbestand nicht belegt ist. Gleiche Regeln wie engine/neuberechnung.py.
- * datei: { von, trades:[{k,name,q,bar,datum}], offen:[{k,name,q}]|null, vor:[k] }
+ * datei: { von, trades:[{k,name,q,bar,datum}], offen:[{k,name,q}]|null, vor:[k], vorAb }
+ * Kern: Anfangsbestand + Trades = Endbestand. Ohne Endbestand gibt es immer eine Meldung.
  */
 export function pruefeOptionsbestand(dateien, jahr) {
   jahr = String(jahr); const vj = String(+jahr - 1), pos = {}, name = {}, meldung = new Set(), lang = new Set();
@@ -898,23 +899,26 @@ export function pruefeOptionsbestand(dateien, jahr) {
   for (const d of dateien) for (const t of d.trades) alle.set(t.id || JSON.stringify(t), t);
   const trades = [...alle.values()].sort((a, b) => (a.datum + (a.zeit || '')).localeCompare(b.datum + (b.zeit || '')));
   const imJahr = trades.filter(t => t.datum.startsWith(jahr));
-  if (!imJahr.length) return [];
   const vorjahr = dateien.filter(d => d.von.startsWith(vj) && d.offen), aktuell = dateien.filter(d => d.von.startsWith(jahr) && d.offen);
   const belegt = vorjahr.length > 0;
   for (const d of vorjahr) for (const p of d.offen) { pos[p.k] = p.q; name[p.k] = p.name; if (p.q > 1e-6) lang.add(p.name); }
-  if (!belegt) for (const t of trades) if (t.datum < jahr) pos[t.k] = (pos[t.k] || 0) + t.q;
-  const unklar = new Set(belegt ? [] : dateien.flatMap(d => d.vor || []));
+  if (!belegt) for (const t of trades) if (t.datum < jahr) { pos[t.k] = (pos[t.k] || 0) + t.q; name[t.k] = t.name; }
+  // Altbestand laut PriorPeriodPosition, den der Anfangsbestand nicht kennt
+  const unklar = new Set(dateien.filter(d => d.von.startsWith(jahr)).flatMap(d => (d.vor || [])
+    .filter(k => !pos[k] && !imJahr.some(t => t.k === k && t.datum <= (d.vorAb || '')))));
+  const anfang = Object.keys(pos).filter(k => Math.abs(pos[k]) > 1e-6);
+  if (!imJahr.length && !anfang.length) return [];
   for (const t of imJahr) {
     name[t.k] = name[t.k] || t.name;
     const davor = pos[t.k] || 0; pos[t.k] = davor + t.q;
-    if (unklar.has(t.k)) meldung.add(`${t.name}: Bestand aus dem Vorjahr. Bitte auch die Datei für ${vj} laden.`);
+    if (unklar.has(t.k)) meldung.add(`${t.name}: Bestand aus dem Vorjahr. Kauf oder Verkauf ist unklar. Bitte die Datei für ${vj} laden oder prüfen.`);
     else if (Math.abs(t.bar) > .005 && (davor > 1e-6 || pos[t.k] > 1e-6)) lang.add(name[t.k]);
   }
   if (aktuell.length) {
     const ende = {}; for (const d of aktuell) for (const p of d.offen) ende[p.k] = p.q;
-    for (const k of new Set(imJahr.map(t => t.k)))
+    for (const k of new Set([...imJahr.map(t => t.k), ...anfang]))
       if (!unklar.has(k) && Math.abs((pos[k] || 0) - (ende[k] || 0)) > 1e-6) meldung.add(`${name[k]}: Bestand am Jahresende errechnet ${pos[k]}, laut Broker ${ende[k] || 0}.`);
-  } else if (!belegt) meldung.add('Optionsbestand nicht belegbar: In den Dateien fehlt der Abschnitt OpenPositions.');
+  } else meldung.add(`Optionsbestand nicht belegbar: In der Datei für ${jahr} fehlt der Abschnitt OpenPositions.`);
   if (lang.size) meldung.add(`Gekaufte Optionen: ${[...lang].join(', ')}. Sie werden hier fälschlich als Stillhaltergeschäfte gerechnet und müssen einzeln geprüft werden.`);
   return [...meldung];
 }
@@ -1113,6 +1117,7 @@ export function parseActivityXML(xmlText) {
       datum: (e.getAttribute('tradeDate') || '').replace(/-/g, ''), zeit: e.getAttribute('dateTime') || '' })),
     offen: doc.querySelector('OpenPositions') ? posEls.filter(e => istT(e) && e.getAttribute('levelOfDetail') !== 'LOT')
       .map(e => ({ k: k(e), name: e.getAttribute('symbol'), q: z(e, 'position') })) : null,
+    vorAb: (vorAb || '').replace(/-/g, ''),
     vor: vorEls.filter(e => e.getAttribute('date') === vorAb).map(e => e.getAttribute('conid') || conids[e.getAttribute('symbol')] || e.getAttribute('symbol')),
   };
 

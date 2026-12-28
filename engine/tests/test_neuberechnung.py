@@ -18,7 +18,7 @@ def basis(tmp, bis='1231', extra=()):
         li('20250105','SELL',900,'OPT'), li('20250105','SELL',900,'OPT',lv='Currency'),
         li('20250205','BUY',-360,'OPT'), li('20250301','DIV',100,'STK','A','I1'),
         li('20250301','FRTAX',-30,'STK','A','I1'), li('20250401','SELL',2500,'STK','A','I1',-10), *extra],bis,
-        [ct('Dividends','20250301',100),ct('Withholding Tax','20250301',-30)])
+        [ct('Dividends','20250301',100),ct('Withholding Tax','20250301',-30)],rest='<OpenPositions><OpenPosition assetCategory="OPT" symbol="X P100" position="-1"/></OpenPositions>')
     return [a,b]
 
 def test_komplett(tmp_path):
@@ -75,11 +75,11 @@ def test_feld_fehlt_in_einem_datensatz(tmp_path):
     assert any('fxRateToBase fehlt in 1' in x for x in berechne(2025,[datei(tmp_path,2025,[t],[li('20250105','SELL',540,'OPT')])])[2])
 def offen(q): return f'<OpenPositions><OpenPosition assetCategory="OPT" symbol="X P100" position="{q}"/></OpenPositions>'
 def zwei(tmp,q,bs,m,cash):
-    return [datei(tmp,2024,[],[li('20240110','DIV',1,'STK','A','I1')],rest=offen(q)), datei(tmp,2025,[tr(5,'20250105',bs,m,cash)],[li('20250105',bs,cash*.9,'OPT')])]
+    return [datei(tmp,2024,[],[li('20240110','DIV',1,'STK','A','I1')],rest=offen(q)), datei(tmp,2025,[tr(5,'20250105',bs,m,cash)],[li('20250105',bs,cash*.9,'OPT')],rest='<OpenPositions></OpenPositions>')]
 def test_long_option_aus_vorjahr(tmp_path):
     assert any('Gekaufte Optionen' in x for x in berechne(2025,zwei(tmp_path,1,'SELL',-1,500))[2])
 def test_short_option_aus_vorjahr_ist_kein_kauf(tmp_path):
-    assert not any('Gekaufte' in x or 'unklar' in x for x in berechne(2025,zwei(tmp_path,-1,'BUY',1,-500))[2])
+    assert berechne(2025,zwei(tmp_path,-1,'BUY',1,-500))[2]==[]
 def test_bestand_ohne_vorjahresdatei_unklar(tmp_path):
     p=datei(tmp_path,2025,[tr(5,'20250105','SELL',-1,500)],[li('20250105','SELL',450,'OPT')],rest='<PriorPeriodPosition symbol="X P100" date="20241231"/>')
     assert any('unklar' in x for x in berechne(2025,[p])[2])
@@ -89,7 +89,7 @@ def test_corp_ohne_auswertung(tmp_path):
     assert any('Kapitalmaßnahme' in x for x in berechne(2025,basis(tmp_path,extra=[li('20250501','CORP',12,'STK','Q','I9')]))[2])
 
 # ── Fälle aus dem zweiten Review ──────────────────────────────────────────────
-PPP='<PriorPeriodPosition symbol="X P100" date="20241231"/>'
+PPP='<PriorPeriodPosition symbol="X P100" date="20250102"/>'
 LEER='<OpenPositions></OpenPositions>'
 def verkauf(tmp, rest24, rest25, t24=()):
     """Option vor dem Datenbestand gekauft, 2025 verkauft"""
@@ -110,3 +110,20 @@ def test_umbenannter_kontrakt(tmp_path):
     p=datei(tmp_path,2025,[c(tr(5,'20250105','SELL',-1,500)),c(tr(6,'20250805','BUY',1,-100,sym='X1 P100'))],
             [li('20250105','SELL',450,'OPT'),li('20250805','BUY',-90,'OPT')],rest=LEER)
     assert berechne(2025,[p])[2]==[]
+
+# ── Fall aus dem dritten Review: Vorjahr meldet leeren Bestand, PriorPeriodPosition widerspricht ──
+def test_leerer_vorjahresbestand_mit_altbestand(tmp_path):
+    f=verkauf(tmp_path,LEER,PPP); assert any('unklar' in x for x in f) and any('nicht belegbar' in x for x in f)
+def test_leerer_vorjahresbestand_ohne_endbestand(tmp_path):
+    assert any('nicht belegbar' in x for x in verkauf(tmp_path,LEER,''))
+@pytest.mark.parametrize('beginn',[-2,-1,0,1,2])
+@pytest.mark.parametrize('rest24',['','<OpenPositions></OpenPositions>'])
+def test_falscher_anfangsbestand_faellt_immer_auf(tmp_path,beginn,rest24):
+    """Wahrer Anfangsbestand ist `beginn`, die Dateien melden 0. Verkauf von 1: Endbestand beginn-1."""
+    f=verkauf(tmp_path,rest24,offen(beginn-1)); assert (f==[])==(beginn==0)
+def test_altbestand_verschwindet_ohne_trade(tmp_path):
+    p=[datei(tmp_path,2024,[],[li('20240110','DIV',1,'STK','A','I1')],rest=offen(-1)), datei(tmp_path,2025,[],[li('20250110','DIV',1,'STK','A','I1')],rest=LEER)]
+    assert any('Jahresende' in x for x in berechne(2025,p)[2])
+def test_am_ersten_tag_eroeffnet_ist_kein_altbestand(tmp_path):
+    p=[datei(tmp_path,2024,[],[li('20240110','DIV',1,'STK','A','I1')],rest=LEER), datei(tmp_path,2025,[tr(5,'20250102','SELL',-1,500)],[li('20250102','SELL',450,'OPT')],rest=PPP+offen(-1))]
+    assert berechne(2025,p)[2]==[]

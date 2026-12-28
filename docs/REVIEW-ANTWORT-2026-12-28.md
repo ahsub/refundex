@@ -32,8 +32,20 @@
 | zusätzlich gefunden | behoben | Die Python-Engine zählte bei überlappenden Dateien Dividenden und Zinsen doppelt. Gemeldet wurde das nur, wenn auch Optionen vorhanden waren. Überlappende Zeiträume sind jetzt immer ein Fehler. |
 | zusätzlich gefunden | behoben | Befund 1 galt auch für den XML-Import der App: Sie rechnete gekaufte Optionen ohne Warnung als Stillhalterprämien. `pruefeOptionsbestand()` meldet das jetzt nach denselben Regeln wie die Engine. Die App warnt sichtbar, sperrt die Ausgabe aber nicht. |
 
+# Antwort auf die Abschlussprüfung (Commit dfb41ff)
+
+| Befund | Ergebnis | Umsetzung |
+|---|---|---|
+| 1 Leerer Vorjahresabschnitt, `PriorPeriodPosition` widerspricht, Endbestand fehlt | bestätigt | Zwei Änderungen in Engine und App: (a) Kontrakte aus `PriorPeriodPosition`, die der Anfangsbestand nicht kennt, gelten immer als unklar. (b) Der Endbestand ist Pflicht. Fehlt `OpenPositions` im Steuerjahr, gibt es immer einen Fehler. |
+
+**Warum damit die ganze Fehlerklasse geschlossen ist:** Geprüft wird je Kontrakt: Anfangsbestand + Trades = Endbestand laut Broker.
+Sind Trades und Endbestand vollständig, geht die Rechnung nur auf, wenn der Anfangsbestand stimmt. Fehlt der Endbestand, wird gemeldet.
+Die Tests variieren den wahren Anfangsbestand von -2 bis 2: Eine Meldung bleibt nur aus, wenn er stimmt.
+
+**Zu Testlücke 2:** Der beschriebene Fall wurde zusätzlich mit vollständigen XML-Dateien im Browser durchgespielt. Die App warnt.
+
 ## Teststart
 ```bash
-cd engine && pytest tests/            # 111 bestanden, 30 übersprungen
-cd .. && node --test tests/test_kap.mjs   # 28 bestanden
+cd engine && pytest tests/            # 125 bestanden, 30 übersprungen
+cd .. && node --test tests/test_kap.mjs   # 29 bestanden
 ```

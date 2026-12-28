@@ -75,7 +75,7 @@ def berechne(jahr, pfade, personen=1, vortrag=None):
     TERMIN = ('OPT','FOP','WAR','FUT','CFD')
     vorjahr = [r for r in roots if any(s.get('fromDate','')[:4] == vj for s in r.iter('FlexStatement'))]
     schluss = [p for r in vorjahr for p in r.iter('OpenPosition')]
-    belegt = any(r.find('.//OpenPositions') is not None for r in vorjahr)   # leerer Abschnitt = kein Bestand
+    belegt = any(r.find('.//OpenPositions') is not None for r in vorjahr)
     # Schlüssel ist die conid: Sie bleibt gleich, wenn IBKR einen Kontrakt umbenennt
     conid = {e.get('symbol'): e.get('conid') for r in roots for tag in ('Trade','OpenPosition') for e in r.iter(tag) if e.get('conid')}
     key = lambda e: e.get('conid') or conid.get(e.get('symbol')) or e.get('symbol'); name = {}
@@ -88,10 +88,16 @@ def berechne(jahr, pfade, personen=1, vortrag=None):
     if not belegt:
         for t in geordnet:
             if t.get('tradeDate','')[:4] < jahr: pos[key(t)] += menge(t)
-    # PriorPeriodPosition nennt nur das Symbol, nicht die Richtung
-    vor = [p for r in roots for p in r.iter('PriorPeriodPosition')]
-    start = min((p.get('date') for p in vor), default='')
-    unklar = {key(p) for p in vor if p.get('date') == start} if not belegt else set()
+    # PriorPeriodPosition (erster Tag im Steuerjahr) nennt Kontrakte mit Altbestand, aber ohne
+    # Richtung. Kennt der Anfangsbestand einen davon nicht, ist er unklar, auch wenn die
+    # Vorjahresdatei einen (leeren) Abschnitt OpenPositions enthält.
+    imjahr = [r for r in roots if any(s.get('fromDate','')[:4] == jahr for s in r.iter('FlexStatement'))]
+    vor = [p for r in imjahr for p in r.iter('PriorPeriodPosition')]
+    tag = lambda d: (d or '').replace('-','')[:8]
+    start = min((tag(p.get('date')) for p in vor), default='')
+    neu = {key(t) for t in geordnet if jahr <= tag(t.get('tradeDate')) <= start}   # am selben Tag eröffnet
+    unklar = {key(p) for p in vor if tag(p.get('date')) == start and abs(pos[key(p)]) < 1e-6} - neu
+    anfang = {k for k, q in pos.items() if abs(q) > 1e-6}
     lang |= {name[s] for s, q in pos.items() if q > 1e-6 and belegt}
     for t in geordnet:
         if not t.get('tradeDate','').startswith(jahr): continue
@@ -102,17 +108,18 @@ def berechne(jahr, pfade, personen=1, vortrag=None):
         if q < 0: ein += eur
         else: aus += eur
     # Gegenprobe: errechneter Bestand am Jahresende = OpenPositions des Steuerjahres
-    aktuell = [r for r in roots if any(s.get('fromDate','')[:4] == jahr for s in r.iter('FlexStatement')) and r.find('.//OpenPositions') is not None]
+    # Pflicht: Anfangsbestand + Trades = Endbestand. Ein falscher Anfangsbestand fällt so immer auf.
+    aktuell = [r for r in imjahr if r.find('.//OpenPositions') is not None]
     gehandelt = {key(t) for t in geordnet if t.get('tradeDate','').startswith(jahr)}
     if aktuell:
         ende = defaultdict(float)
         for r in aktuell:
             for p in r.iter('OpenPosition'):
                 if p.get('levelOfDetail','SUMMARY') != 'LOT': ende[key(p)] = num(p,'position')
-        for s in sorted(gehandelt):
+        for s in sorted(gehandelt | anfang):
             if abs(pos[s] - ende[s]) > 1e-6: fehler.append(f'{name[s]}: Bestand am Jahresende errechnet {pos[s]:g}, laut Broker {ende[s]:g}. Anfangsbestand oder Trades unvollständig')
-    elif gehandelt and not belegt:
-        fehler.append('Optionsbestand nicht belegbar: Abschnitt OpenPositions fehlt für Vorjahr und Steuerjahr')
+    elif gehandelt or anfang:
+        fehler.append(f'Optionsbestand nicht belegbar: Abschnitt OpenPositions fehlt in der Datei für {jahr}')
     if lang: fehler.append(f'Gekaufte Optionen, Einzelprüfung nötig: {", ".join(sorted(lang))}')
     sof = sum(num(l,'amount') for l in basis if l.get('assetCategory') == 'OPT' and l.get('activityCode') in ('BUY','SELL'))
     if abs(sof - (ein+aus)) > 5: fehler.append(f'Optionen: Trades netto {ein+aus:.2f}, Statement of Funds {sof:.2f} EUR')

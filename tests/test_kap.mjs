@@ -74,7 +74,7 @@ test('Zeile 22: Aufteilung aus der Transaktionsliste', () => {
   const z = kapZeilen(kap({ optGain: 5000, optLoss: -3000, sonstVerlust: 1000 }), 2025); assert.deepEqual([z.z19, z.z22], [1000, 4000]);
 });
 const t = (datum, q, bar, k = 'X', name = k) => ({ datum, q, bar, k, name });
-const dt = (von, trades, offen, vor = []) => ({ von, trades, offen: offen && Object.entries(offen).map(([k, q]) => ({ k, name: k, q })), vor });
+const dt = (von, trades, offen, vor = [], vorAb = '20250102') => ({ von, trades, offen: offen && Object.entries(offen).map(([k, q]) => ({ k, name: k, q })), vor, vorAb });
 test('Optionsbestand: Stillhalter ohne Meldung', () => {
   assert.deepEqual(bestand([dt('20250101', [t('20250105', -1, 500), t('20250205', 1, -100)], {})], 2025), []);
   assert.deepEqual(bestand([dt('20240101', [], { X: -1 }), dt('20250101', [t('20250205', 1, -100)], {})], 2025), []);
@@ -87,4 +87,13 @@ test('Optionsbestand: gekaufte und unbelegte Positionen werden gemeldet', () => 
   m([dt('20240101', [], null), dt('20250101', [t('20250105', -1, 500)], {}, ['X'])], /Vorjahr/);
   m([dt('20240101', [], null), dt('20250101', [t('20250105', -1, 500)], {})], /Jahresende/);
   m([dt('20250101', [t('20250105', -1, 500)], null)], /nicht belegbar/);
+});
+test('Optionsbestand: falscher Anfangsbestand fällt immer auf', () => {
+  const v = [t('20250105', -1, 500)];
+  for (const vorjahr of [null, {}]) for (const beginn of [-2, -1, 0, 1, 2])
+    assert.equal(bestand([dt('20240101', [], vorjahr), dt('20250101', v, { X: beginn - 1 })], 2025).length === 0, beginn === 0);
+  const m = bestand([dt('20240101', [], {}), dt('20250101', v, null, ['X'])], 2025);   // dritter Review
+  assert.ok(m.some(x => /unklar/.test(x)) && m.some(x => /nicht belegbar/.test(x)));
+  assert.equal(bestand([dt('20240101', [], {}), dt('20250101', v, null)], 2025).length, 1);
+  assert.deepEqual(bestand([dt('20240101', [], {}), dt('20250101', [t('20250102', -1, 500)], { X: -1 }, ['X'])], 2025), []);
 });
