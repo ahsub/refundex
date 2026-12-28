@@ -70,7 +70,7 @@ Browserbasierter deutscher Steuerassistent für Kunden IBKR-basierter Broker (Ca
 
 **Pages-Projekt:** `refundex-app` → erreichbar unter `refundex-app.pages.dev` (kostenlose CF-Subdomain inkl. HTTPS; Muster identisch zu UIQ: Projekt `underlyingiq-app` → underlyingiq-app.pages.dev + Custom Domain underlyingiq.com). Eine Custom Domain (Kandidat: refundex.de, ggf. refundex.com) ist optional und für die Beta nicht erforderlich — Entscheidung offen, siehe ROADMAP 3.5 (Monetarisierung/Außenauftritt). UIQ liegt getrennt in `ahsub/axel-scanner` (dort index.html + help.html) mit eigenem Pages-Projekt.
 
-**Versionierung:** kap.html trägt die Version im `<title>` (aktuell v139) — bei jeder Änderung hochzählen. Strategiedokumente tragen eigene Versionen mit Fortschreibungshistorie am Dokumentende.
+**Versionierung:** kap.html trägt die Version im `<title>` (aktuell v144) — bei jeder Änderung hochzählen. Strategiedokumente tragen eigene Versionen mit Fortschreibungshistorie am Dokumentende.
 
 ---
 
@@ -82,7 +82,7 @@ Der wichtigste wiederkehrende Betriebsprozess (Roadmap-Item 1.6). Reihenfolge ei
 2. **Wert eintragen in BEIDEN Rechenwelten** (bis Konsolidierung ROADMAP 2.1): `BASISZINS`-Konstante in kap.html **und** `vorabpauschale.py`. Drift zwischen beiden ist ein bekanntes Risiko (STRATEGIE W2).
 3. **Freibeträge prüfen:** Sparer-Pauschbetrag (Stand 2026: 1.000 € / 2.000 € zusammenveranlagt), 20.000-€-Grenze für Termingeschäfte ist seit JStG 2024 entfallen.
 4. **Rechtsänderungs-Review:** §20, §18 InvStG, §23 EStG, Anlage-KAP-Formularänderungen des neuen Jahres (Zeilennummern können sich verschieben!).
-5. **Regressionstest:** `pytest` (Soll: 99/99 grün) + ein Vorjahres-Referenzdatensatz durch kap.html laufen lassen und gegen bekannte Steuerbescheinigungs-Werte abgleichen.
+5. **Regressionstest:** `cd engine && pytest tests/` (Soll: 125 bestanden, 30 übersprungen; mit `REFUNDEX_TESTDATEN` 155) und `node --test tests/test_kap.mjs` (Soll: 29) + ein Vorjahres-Referenzdatensatz durch kap.html laufen lassen und gegen bekannte Steuerbescheinigungs-Werte abgleichen.
 6. **Hilfe-Module aktualisieren** (refundex-docs), insbesondere `etf.md` (Basiszins) und `faq.md`.
 7. **Version hochzählen, deployen, ROADMAP.md-Item 3.2 abhaken.**
 
@@ -111,9 +111,9 @@ Der wichtigste wiederkehrende Betriebsprozess (Roadmap-Item 1.6). Reihenfolge ei
 | Nutzerdaten | — | Existieren serverseitig nicht (localStorage nur beim Nutzer). Nichts wiederherzustellen, nichts kompromittierbar |
 | Steuerliche Referenzwerte | Verlust der GZ-Dokumentation | In diesem RUNBOOK (§4) und in vorabpauschale.py dokumentiert |
 | GitHub-Account `ahsub` | Sperrung/Verlust | [INHABER: Recovery-Codes / Backup-Zugang dokumentieren — Ablageort angeben] |
-| Domain/Erreichbarkeit | Cloudflare Pages down | Statisches HTML — jede Kopie von kap.html funktioniert lokal per Doppelklick vollständig offline |
+| Domain/Erreichbarkeit | Cloudflare Pages down | Statisches HTML — `kap.html` samt Ordner `modules/` auf einen beliebigen Webhost legen. Per Doppelklick läuft die App seit v142 nicht mehr (Browser blockiert die Module) |
 
-**Minimal-Wiederaufbau ohne alles:** kap.html (eine Datei!) auf beliebigem statischem Host + refundex-docs-Repo = voll funktionsfähige App. Die Python-Engine ist für Endnutzer nicht erforderlich.
+**Minimal-Wiederaufbau ohne alles:** kap.html und `modules/` auf beliebigem statischem Host + refundex-docs-Repo = voll funktionsfähige App. Die Python-Engine ist für Endnutzer nicht erforderlich.
 
 ---
 
