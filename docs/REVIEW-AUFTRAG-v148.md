@@ -28,3 +28,18 @@ cd .. && node --test tests/test_kap.mjs tests/test_fifodoc.mjs   # 72 bestanden
 
 ## Ergebnis
 Als Fehler nur melden, was mit Daten aus einem echten IBKR-Export ohne Warnung zu falschen Zahlen führt. Vorschläge getrennt. Am Ende: Freigabe ja oder nein.
+
+---
+
+# Antwort auf den Prüfbericht zu bd59caf (jetzt v149)
+
+| Befund | Ergebnis | Umsetzung |
+|---|---|---|
+| 1 und Frage 4: Währungskorrekturen im Zeitraum | bestätigt | Es zählt immer `reportDate`, ohne Unterscheidung nach Zeitraum. `date` nur, wenn `reportDate` fehlt. Test mit Korrektur im selben Jahr und dazwischenliegendem Abgang. |
+| 2 Bezug gegen Zahlung | bestätigt | Käufe von Bezugsrechten (`WAR` und `STK`) laufen in die FIFO-Rechnung ein: 400 + 600 = 1.000 EUR. Fehlt der Kaufpreis ganz oder teilweise, sind die Kosten unbekannt („–“) und es gibt eine Warnung. Unentgeltlich zugeteilte Rechte haben keine bezahlten Kosten; der Text weist darauf hin. |
+| Vorschlag DW | umgesetzt | Stückzahl und Anschaffungskosten werden genannt. Gab es Kosten, steht eine Warnung am Anfang: Der Verlust ist in keiner Summe enthalten, die steuerliche Behandlung bleibt offen. |
+
+```bash
+cd engine && pytest tests/                                       # 173 bestanden, 30 übersprungen
+cd .. && node --test tests/test_kap.mjs tests/test_fifodoc.mjs   # 77 bestanden
+```

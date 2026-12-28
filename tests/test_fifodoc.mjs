@@ -60,3 +60,33 @@ test('Unvollständige Unterlagen werden gemeldet', () => {
   assert.throws(() => erstelleModell([datei(2024)], 2023), /keine Flex-Query/);
   assert.equal(erstelleModell([datei(2024, { bis: '0930' })], 2024).vollstaendig, false);
 });
+
+// ── Fälle aus dem Review zu bd59caf ──
+test('Währungskorrektur innerhalb des Zeitraums zählt am Buchungstag', () => {
+  // Abgang vom 05.03. darf nicht den erst am 05.06. gebuchten Zugang (altes Datum 05.01.) verbrauchen
+  const m = erstelleModell([datei(2024, { zeilen: [fx('20240105', 50, .5, { reportDate: '20240605' }), fx('20240205', 100, .9), fx('20240305', -50, 1)], usd: 100 })], 2024);
+  assert.ok(Math.abs(m.s.waehrung - 5) < 1e-9, String(m.s.waehrung)); assert.equal(m.waehrung.je.USD[0].zu, '20240205'); assert.deepEqual(m.warnungen, []);
+});
+const recht = (cat, trades) => ({ trades, aktionen: [ca('20240401', 'TO', 5, 'R', -10, 'r', { assetCategory: cat, proceeds: -600 }), ca('20240401', 'TO', 1, 'A', 10, 'r')], offen: { 1: 10 } });
+test('Bezug: Kaufpreis der Rechte gehört zu den Anschaffungskosten', () => {
+  for (const cat of ['WAR', 'STK']) {
+    const m = erstelleModell([datei(2024, recht(cat, [trade('20240301', 10, -400, { assetCategory: cat, symbol: 'R', conid: 5 })]))], 2024);
+    assert.deepEqual(lots(m), [['A', '20240401', 10, 1000]]); assert.ok(m.aktien.hinweise[0].includes('400,00 EUR ist enthalten'));
+  }
+});
+test('Bezug: fehlt der Kaufpreis der Rechte, sind die Kosten unbekannt und es gibt eine Warnung', () => {
+  for (const t of [[], [trade('20240301', 4, -160, { assetCategory: 'WAR', symbol: 'R', conid: 5 })]]) {
+    const m = erstelleModell([datei(2024, recht('WAR', t))], 2024);
+    assert.equal(lots(m)[0][3], null); assert.ok(m.warnungen.some(w => /Kaufpreis der Bezugsrechte/.test(w)));
+  }
+});
+test('Ausbuchung: Kosten werden genannt und gemeldet, zugeteilte Rechte nicht', () => {
+  const m = erstelleModell([datei(2024, { trades: [trade('20240105', 10, -100)], aktionen: [ca('20240401', 'DW', 1, 'A', -10, 'w')] })], 2024);
+  assert.ok(m.warnungen.some(w => /wertlos ausgebucht, Anschaffungskosten 100,00 EUR/.test(w))); assert.equal(m.s.aktien, 0);
+  const z = erstelleModell([datei(2024, { aktionen: [ca('20240201', 'SO', 4, 'W', 10, 'a', { assetCategory: 'WAR' }), ca('20240401', 'DW', 4, 'W', -10, 'w', { assetCategory: 'WAR' })] })], 2024);
+  assert.deepEqual(z.warnungen, []);
+});
+test('Gekaufte Optionsscheine stehen nur unter Optionen', () => {
+  const m = erstelleModell([datei(2024, { trades: [trade('20240301', 10, -400, { assetCategory: 'WAR', symbol: 'W', conid: 75 })], offen: { 75: 10 } })], 2024);
+  assert.equal(m.aktien.bestand.length, 0); assert.equal(m.optionen.long.length, 1); assert.deepEqual(m.warnungen, []);
+});

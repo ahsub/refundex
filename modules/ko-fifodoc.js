@@ -37,9 +37,9 @@ export function leseDatei(text) {
   }));
   const zeilen = alle('StmtFunds > StatementOfFundsLine'), hatEbene = zeilen.some(e => a(e, 'levelOfDetail') === 'Currency');
   const waehrung = zeilen.filter(e => (!hatEbene || a(e, 'levelOfDetail') === 'Currency') && a(e, 'currency') !== 'EUR' && Math.abs(zahl(e, 'amount')) > 1e-9).map(e => {
-    // Nachträgliche Korrekturen tragen das Datum des alten Vorgangs. Geflossen ist das Geld am Buchungstag.
+    // Es zählt immer der Buchungstag (reportDate): „date“ ist bei Korrekturen das Datum des alten Vorgangs.
     const d = ziffern(a(e, 'date')).slice(0, 8), g = ziffern(a(e, 'reportDate')).slice(0, 8);
-    return { datum: d < von || d > bis ? g || d : d, cur: a(e, 'currency'), betrag: zahl(e, 'amount'), kurs: zahl(e, 'fxRateToBase') };
+    return { datum: g || d, cur: a(e, 'currency'), betrag: zahl(e, 'amount'), kurs: zahl(e, 'fxRateToBase') };
   });
   const bargeld = alle('CashTransactions > CashTransaction').filter(e => a(e, 'levelOfDetail') === 'SUMMARY');
   const tag = e => ziffern(a(e, 'settleDate') || a(e, 'dateTime') || a(e, 'reportDate')).slice(0, 8);
@@ -69,8 +69,8 @@ const eindeutig = l => { const m = new Map(); for (const x of l) m.set(x.tid ? x
 /** Aktien nach FIFO bis zum Stichtag, mit Umtausch, Abspaltung, Bezug, Split und Ausbuchung. */
 export function rechneAktien(dateien, jahr, stichtag) {
   const lots = {}, name = {}, verkaeufe = [], hinweise = [], unklar = [];
-  const trades = eindeutig(dateien.flatMap(d => d.trades)).filter(t => t.cat === 'STK');
-  const gruppen = {};
+  const trades = eindeutig(dateien.flatMap(d => d.trades)).filter(t => t.cat === 'STK' || t.cat === 'WAR');   // WAR: Kosten für einen späteren Bezug
+  const kat = {}, gruppen = {};
   for (const c of eindeutig(dateien.flatMap(d => d.aktionen))) (gruppen[c.id] ||= []).push(c);
   const strom = ordnen([...trades, ...Object.values(gruppen).map(g => ({ datum: g[0].datum, zeit: g[0].zeit || '235959', tid: g[0].tid, gebucht: g[0].gebucht, gruppe: g }))]).filter(x => (x.gebucht || x.datum) <= stichtag);
   const nimm = (k, menge) => {   // älteste Posten entnehmen
@@ -83,34 +83,37 @@ export function rechneAktien(dateien, jahr, stichtag) {
   };
   for (const s of strom) {
     if (s.gruppe) { massnahme(s.gruppe); continue; }
-    const { k, q, eur, datum } = s; name[k] ||= s.name; lots[k] ||= [];
+    const { k, q, eur, datum } = s; name[k] ||= s.name; kat[k] = s.cat; lots[k] ||= [];
     const preis = Math.abs(eur) / Math.abs(q), art = s.notiz.includes('A') ? 'Andienung' : q > 0 ? 'Kauf' : 'Leerverkauf';
     if (q > 0) {
       let rest = q;
       while (rest > EPS && lots[k].length && lots[k][0].m < 0) {   // Eindeckung eines Leerverkaufs
         const x = lots[k][0], n = Math.min(rest, -x.m);
-        verkaeufe.push({ name: name[k], anschaffung: datum, verkauf: x.datum, m: n, kosten: preis * n, erloes: x.preis * n, art: 'Leerverkauf', jahr: datum.slice(0, 4) });
+        verkaeufe.push({ k, name: name[k], anschaffung: datum, verkauf: x.datum, m: n, kosten: preis * n, erloes: x.preis * n, art: 'Leerverkauf', jahr: datum.slice(0, 4) });
         x.m += n; rest -= n; if (x.m > -EPS) lots[k].shift();
       }
       if (rest > EPS) lots[k].push({ datum, m: rest, kosten: preis * rest, art });
     } else {
       const [raus, fehlt] = nimm(k, -q);
-      for (const x of raus) verkaeufe.push({ name: name[k], anschaffung: x.datum, verkauf: datum, m: x.m, kosten: x.kosten, erloes: preis * x.m, art: s.notiz.includes('A') ? 'Andienung' : 'Verkauf', jahr: datum.slice(0, 4) });
+      for (const x of raus) verkaeufe.push({ k, name: name[k], anschaffung: x.datum, verkauf: datum, m: x.m, kosten: x.kosten, erloes: preis * x.m, art: s.notiz.includes('A') ? 'Andienung' : 'Verkauf', jahr: datum.slice(0, 4) });
       if (fehlt > EPS) lots[k].push({ datum, m: -fehlt, preis, kosten: null, art: 'Leerverkauf' });
     }
   }
   function massnahme(g) {
-    for (const c of g) { name[c.k] ||= c.name; lots[c.k] ||= []; }
+    for (const c of g) { name[c.k] ||= c.name; lots[c.k] ||= []; kat[c.k] = c.cat; }
     const ab = g.filter(c => c.q < 0), zu = g.filter(c => c.q > 0), d = de(g[0].gebucht), zahlung = -summe(g, c => c.eur);   // > 0: zugezahlt
-    const merke = t => hinweise.push({ datum: g[0].gebucht, text: t, k: g.map(c => c.k) });
+    const eintrag = t => ({ datum: g[0].gebucht, text: t, k: g.map(c => c.k) }), merke = t => hinweise.push(eintrag(t)), klaeren = t => unklar.push(eintrag(t));
     if (ab.length === 1 && zu.length === 1) {
-      const [raus, fehlt] = nimm(ab[0].k, -ab[0].q), f = zu[0].q / -ab[0].q, bezug = ab[0].cat !== 'STK' && zu[0].cat === 'STK' && zahlung > .005;
+      const [raus, fehlt] = nimm(ab[0].k, -ab[0].q), f = zu[0].q / -ab[0].q, bezug = zu[0].cat === 'STK' && zahlung > .005;
       if (fehlt > EPS) raus.push({ datum: '', m: fehlt, kosten: null, art: 'unbekannt' });
-      const ziel = bezug ? raus.length ? [{ datum: g[0].gebucht, m: summe(raus, x => x.m) * f, kosten: summe(raus, x => x.kosten) + zahlung, art: `Bezug aus ${ab[0].name}` }] : []
+      // Zugeteilte Rechte (Abspaltung) haben keine bezahlten Kosten; sonst heißt null: Kaufpreis fehlt
+      const kostenFehlen = raus.some(x => x.kosten === null && !x.art.startsWith('Abspaltung')), rechte = summe(raus, x => x.kosten);
+      const ziel = bezug ? raus.length ? [{ datum: g[0].gebucht, m: summe(raus, x => x.m) * f, kosten: kostenFehlen ? null : rechte + zahlung, art: `Bezug aus ${ab[0].name}` }] : []
         : raus.map(x => ({ ...x, m: x.m * f, art: x.art.includes(' als ') ? x.art : `${x.art} als ${ab[0].name}` }));
-      if (!bezug && Math.abs(zahlung) > .005) unklar.push(`${zu[0].name}: Umtausch vom ${d} mit Barausgleich (${geld(-zahlung)} EUR). Steuerliche Behandlung prüfen.`);
+      if (bezug && kostenFehlen) klaeren(`${zu[0].name}: Bezug vom ${d}. Der Kaufpreis der Bezugsrechte (${ab[0].name}) fehlt in den Dateien, die Anschaffungskosten sind unbekannt.`);
+      if (!bezug && Math.abs(zahlung) > .005) klaeren(`${zu[0].name}: Umtausch vom ${d} mit Barausgleich (${geld(-zahlung)} EUR). Steuerliche Behandlung prüfen.`);
       lots[zu[0].k].push(...ziel); lots[zu[0].k].sort((x, y) => x.datum.localeCompare(y.datum));
-      merke(bezug ? `${zu[0].name}: ${stueck(zu[0].q)} Stück aus der Ausübung von ${ab[0].name} am ${d} gegen Zahlung von ${geld(zahlung)} EUR. Wird die Zuteilung von ${ab[0].name} als Ertrag erfasst, erhöhen sich die Kosten um den angesetzten Wert.`
+      merke(bezug ? `${zu[0].name}: ${stueck(zu[0].q)} Stück aus der Ausübung von ${ab[0].name} am ${d} gegen Zahlung von ${geld(zahlung)} EUR.${rechte > .005 ? ` Der Kaufpreis der Rechte von ${geld(rechte)} EUR ist enthalten.` : ''}${raus.some(x => x.art.startsWith('Abspaltung')) ? ` Wird die Zuteilung von ${ab[0].name} als Ertrag erfasst, erhöhen sich die Kosten um den angesetzten Wert.` : ''}`
         : `${zu[0].name}: ${stueck(zu[0].q)} Stück aus dem Umtausch von ${ab[0].name} am ${d}. Anschaffungsdatum und Kosten sind fortgeführt.`);
     } else if (!ab.length && zu.length === 1 && ['FS', 'SD', 'FI', 'HI'].includes(zu[0].typ) || !zu.length && ab.length === 1 && ab[0].typ === 'RS') {
       const c = g[0], alt = summe(lots[c.k], x => x.m);
@@ -121,17 +124,21 @@ export function rechneAktien(dateien, jahr, stichtag) {
       lots[zu[0].k].push({ datum: g[0].gebucht, m: zu[0].q, kosten: null, art: `Abspaltung${von ? ' von ' + von : ''}` });
       merke(`${zu[0].name}: ${stueck(zu[0].q)} Stück aus der Abspaltung${von ? ' von ' + von : ''} vom ${d}. Die Aufteilung der Anschaffungskosten ist vor einem Verkauf festzulegen.${von ? ` Die Kosten stehen derzeit vollständig bei ${von}.` : ''}`);
     } else if (!zu.length && ab.length === 1 && ab[0].typ === 'DW') {
-      nimm(ab[0].k, -ab[0].q); merke(`${ab[0].name}: ${stueck(-ab[0].q)} Stück am ${d} ausgebucht.`);
+      const [raus, fehlt] = nimm(ab[0].k, -ab[0].q), k = summe(raus, x => x.kosten), offen = fehlt > EPS || raus.some(x => x.kosten === null && !x.art.startsWith('Abspaltung'));
+      const t = `${ab[0].name}: ${stueck(-ab[0].q)} Stück am ${d} wertlos ausgebucht, Anschaffungskosten ${offen ? 'unbekannt' : geld(k) + ' EUR'}.`;
+      k > .005 || offen ? klaeren(t + ' Der Verlust ist in keiner Summe enthalten. Steuerliche Behandlung prüfen.') : merke(t);
     } else {
       for (const c of ab) nimm(c.k, -c.q);
       for (const c of zu) lots[c.k].push({ datum: g[0].gebucht, m: c.q, kosten: null, art: `Kapitalmaßnahme ${c.typ}` });
-      unklar.push(`${g.map(c => c.name).join(', ')}: Kapitalmaßnahme vom ${d} (${g[0].typ}) ist nicht eingeordnet, Kosten unbekannt.`);
+      klaeren(`${g.map(c => c.name).join(', ')}: Kapitalmaßnahme vom ${d} (${g[0].typ}) ist nicht eingeordnet, Kosten unbekannt.`);
     }
   }
-  const bestand = Object.keys(lots).flatMap(k => lots[k].filter(x => Math.abs(x.m) > EPS).map(x => ({ k, name: name[k], ...x })))
+  const bestand = Object.keys(lots).flatMap(k => lots[k].filter(x => Math.abs(x.m) > EPS && (kat[k] === 'STK' || !['Kauf', 'Leerverkauf'].includes(x.art))).map(x => ({ k, name: name[k], ...x })))   // gehandelte Optionsscheine stehen in Abschnitt 2
     .sort((a, b) => a.name.localeCompare(b.name) || a.datum.localeCompare(b.datum));
-  const da = new Set(bestand.map(b => b.k));
-  return { bestand, verkaeufe: verkaeufe.filter(v => v.jahr === jahr), hinweise: hinweise.filter(h => h.datum.startsWith(jahr) || h.k.some(k => da.has(k))).map(h => h.text), unklar, name };
+  // Hinweise nur, wenn sie das Jahr, den Bestand oder einen Verkauf des Jahres betreffen
+  const verkauft = verkaeufe.filter(v => v.jahr === jahr && kat[v.k] === 'STK'), da = new Set([...bestand, ...verkauft].map(b => b.k));
+  const passend = l => l.filter(h => h.datum.startsWith(jahr) || h.k.some(k => da.has(k))).map(h => h.text);
+  return { bestand, verkaeufe: verkauft, hinweise: passend(hinweise), unklar: passend(unklar), name };
 }
 
 /** Stillhaltergeschäfte und gekaufte Optionen einander zuordnen (FIFO je Kontrakt). */
