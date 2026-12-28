@@ -6,7 +6,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refundex — KAP-Assistent v141</title>
+<title>Refundex — KAP-Assistent v142</title>
 <style>
   :root {
     --bg:#0f1117; --bg2:#181c27; --bg3:#1e2333; --border:#2a3050;
@@ -369,7 +369,7 @@
           <div class="kc-label">Zinserträge</div>
           <div class="kc-value green" id="ov-zins">—</div>
           <div class="kc-sub">Guthabenzinsen CapTrader</div>
-          <div class="kc-zeile">KAP Zeile 18</div>
+          <div class="kc-zeile">KAP Zeile 19</div>
         </div>
         <div class="kap-card" id="opt-card">
           <div class="kc-label">Optionen Saldo</div>
@@ -21085,11 +21085,15 @@ function fmt(n, decimals=2) {
   return n.toLocaleString('de-DE', { minimumFractionDigits: decimals, maximumFractionDigits: decimals }) + ' €';
 }
 
-// Module liegen neben kap.html (Cloudflare Pages). Bei Doppelklick auf die lokale
-// Datei blockiert der Browser relative Module, dann Stand von GitHub (main).
+// Module liegen neben kap.html und gehören zum selben Stand. Kein Ersatz von GitHub:
+// ein anderer Stand könnte unbemerkt anders rechnen.
 async function ladeModul(name) {
   try { return await import(`./modules/${name}`); }
-  catch (e) { return await import(`https://cdn.jsdelivr.net/gh/ahsub/refundex@main/modules/${name}`); }
+  catch (e) {
+    throw new Error(location.protocol === 'file:'
+      ? 'Refundex bitte über die Webadresse öffnen. Per Doppelklick geöffnet, blockiert der Browser die Rechenmodule.'
+      : `Rechenmodul ${name} konnte nicht geladen werden (${e.message}). Wurde der Ordner „modules“ mit hochgeladen?`);
+  }
 }
 // ============================================================
 // DIVIDENDENBERICHT HTML PARSER
@@ -21383,6 +21387,11 @@ function fallbackFromTransactionList(lines) {
   return { gains: Math.abs(sellOpen), losses: Math.abs(buyClose), nSell, nBuy };
 }
 
+// Je Kontoinhaber enthält das PDF ein eigenes Summenblatt mit Zeile 19.
+function zaehleInhaber(lines) {
+  return lines.filter(l => /^Line 19\s+Foreign capital income/.test(l)).length;
+}
+
 async function parsePWCpdf(arrayBuffer) {
   if (!window.pdfjsLib) throw new Error('PDF.js nicht geladen — bitte Seite neu laden.');
 
@@ -21410,8 +21419,16 @@ async function parsePWCpdf(arrayBuffer) {
   // Metadaten
   // Bei Gemeinschaftskonten enthält das PDF je Inhaber einen eigenen Bericht mit
   // dessen Hälfte. Intern wird mit 100 % des Kontos gerechnet, daher × Inhaberzahl.
-  const namen = [...new Set(lines.filter(l => /^Name\s+/.test(l)).map(l => l.replace(/^Name\s+/, '').trim()))].slice(0, 2);
-  const anteile = Math.max(1, namen.length);
+  const alleNamen = [...new Set(lines.filter(l => /^Name\s+/.test(l)).map(l => l.replace(/^Name\s+/, '').trim()))];
+  const namen = alleNamen.slice(0, 2);
+  // Je Inhaber ein vollständiger Bericht: Zahl der Summenblätter zählen, nicht Namen
+  // (gleicher Name möglich).
+  const berichte = zaehleInhaber(lines);
+  if (!berichte && parseLineValue(lines, 19) === null) throw new Error('Kein PWC German Tax Report: Zeile 19 (Foreign capital income) nicht gefunden.');
+  const anteile = Math.max(1, berichte);
+  if (!berichte) warnings.push('Zahl der Kontoinhaber nicht erkannt. Die Beträge sind NICHT hochgerechnet — bitte prüfen.');
+  else if (berichte !== alleNamen.length) warnings.push(`${berichte} Berichte, aber ${alleNamen.length} verschiedene Namen im PDF — Zahl der Kontoinhaber bitte prüfen.`);
+  if (berichte > 2) warnings.push(`${berichte} Kontoinhaber: Refundex teilt nur auf 1 oder 2 Personen auf. Anteile je Person bitte aus dem PDF übernehmen.`);
   const kontoName = namen.join(' AND ');
   const kontoLine = lines.find(l => /^Konto-ID\s+/.test(l));
   const kontoNr = kontoLine ? kontoLine.replace(/^Konto-ID\s+/, '').trim() : '';
@@ -21441,10 +21458,15 @@ async function parsePWCpdf(arrayBuffer) {
   // Bis 2024 eigene Zeilen 21/24 für Optionen. Ab 2025 sind beide im Formular
   // entfallen: Kosten stehen in Zeile 22, die Einnahmen nur noch im Saldo Zeile 19.
   const neuesFormular = line21 === null && line24 === null;
+  let sonstJe = neuesFormular ? 0 : line22;
   if (neuesFormular) {
-    line24 = line22;
-    line21 = round2(line19 - divJe - line20 + line23 + line22);
+    // Zeile 22 enthält alle Verluste ohne Aktien. Der Optionsanteil kommt aus der
+    // Transaktionsliste, ein Rest wird als sonstiger Verlust geführt.
     const fb = fallbackFromTransactionList(lines);
+    line24 = line22;
+    if (fb && fb.losses < line22 - 5) { line24 = round2(fb.losses); sonstJe = round2(line22 - fb.losses); }
+    else if (!fb && line22 > 0) warnings.push('Zeile 22 ist als Optionskosten dargestellt, weil die Transaktionsliste fehlt. Andere Verluste sind nicht erkennbar; die Zeilensummen stimmen.');
+    line21 = round2(line19 - divJe - line20 + line23 + line22);
     if (fb && (Math.abs(fb.gains - line21) > 5 || Math.abs(fb.losses - line24) > 5))
       warnings.push(`Optionen: Summenblatt (${fmt(line21)} / ${fmt(line24)}) und Transaktionsliste (${fmt(fb.gains)} / ${fmt(fb.losses)}) weichen voneinander ab — bitte prüfen.`);
   } else {
@@ -21465,7 +21487,7 @@ async function parsePWCpdf(arrayBuffer) {
     // ab hier 100 % des Kontos
     divBrutto: divJe * anteile, creditableWht: whtJe * anteile, zinsenEur: line18 * anteile,
     optGain: line21 * anteile, optLoss: -line24 * anteile,
-    akGain: line20 * anteile, akLoss: -line23 * anteile, sonstVerlust: neuesFormular ? 0 : line22 * anteile,
+    akGain: line20 * anteile, akLoss: -line23 * anteile, sonstVerlust: sonstJe * anteile,
     kapInv8: fondsJe * anteile,
     warnings,
     source: 'pwc_pdf_deterministic',
@@ -21481,8 +21503,8 @@ function showPdfConfirmDialog(data, fileName, statusEl) {
     ['Konto-ID', data.kontoNr || '—'],
     ['Steuerjahr', data.year || '—'],
     ['Berichte im PDF', data.anteile > 1 ? data.anteile + ' (je Inhaber die Hälfte)' : '1'],
-    ['Zeile 18 · Zinsen' + (data.anteile > 1 ? ' (je Inhaber)' : ''), fmt(data.line18)],
-    ['Zeile 19 · Ausländische Kapitalerträge', fmt(data.line19)],
+    ['PWC-Zeile 18 · Zinsen (gehören in Zeile 19)' + (data.anteile > 1 ? ' (je Inhaber)' : ''), fmt(data.line18)],
+    ['PWC-Zeile 19 · ohne Zinsen', fmt(data.line19)],
     ['  davon Dividenden', fmt(data.divJe)],
     ['  davon Einnahmen aus Optionen', fmt(data.line21)],
     ['Zeile 20 · Aktiengewinne', fmt(data.line20)],
@@ -21691,9 +21713,10 @@ function sammleQst(result) {
     qstAlle.set([b.datum, b.gebucht, b.symbol, b.steuer, b.text, b.eur.toFixed(4)].join('|'), b);
   for (const jahr of Object.keys(flexYearlyResults)) {
     const yr = flexYearlyResults[jahr];
-    if (yr.divWhtEur === undefined || !window.koFlex?.berechneAnrechenbareQst) continue;
+    if (yr.z41_quellensteuer === undefined || !window.koFlex?.berechneAnrechenbareQst) continue;
     const q = window.koFlex.berechneAnrechenbareQst([...qstAlle.values()], jahr);
-    yr.divWhtEur = yr.z41_quellensteuer = q.anrechenbar; yr.qstUnbekannt = q.unbekannt;
+    yr.z41_quellensteuer = q.anrechenbar; if (yr.divWhtEur !== undefined) yr.divWhtEur = q.anrechenbar;
+    yr.qstUnbekannt = q.unbekannt;
   }
 }
 
@@ -22230,7 +22253,7 @@ function round2(n) { return Math.round(n * 100) / 100; }
 // ============================================================
 
 // Zeilen der Anlage KAP für Depots ohne deutschen Steuerabzug (Auslandsbroker).
-// Zeile 19 ist der Saldo, 20/22/23 sind darin enthalten. Die Zeilen 7 ff. gelten
+// Zeile 19 ist der Saldo einschließlich Zinsen, 20/22/23 sind darin enthalten. Die Zeilen 7 ff. gelten
 // nur für Erträge MIT deutschem Steuerabzug und bleiben hier leer.
 function kapZeilen(kap, year) {
   const alt = parseInt(year) <= 2024;   // bis 2024 eigene Zeilen 21 und 24
@@ -22238,8 +22261,8 @@ function kapZeilen(kap, year) {
   return {
     div: round2(kap.divEur),
     z17: round2(kap.fsa),
-    z18: round2(kap.zinsEur),
-    z19: round2(kap.divEur + optG - optL - sonst + kap.akGain + kap.akLoss),
+    z18: 0,   // inländische Erträge ohne Steuerabzug: beim Auslandsbroker keine
+    z19: round2(kap.divEur + kap.zinsEur + optG - optL - sonst + kap.akGain + kap.akLoss),
     z20: round2(Math.max(0, kap.akGain)),
     z21: alt ? round2(optG) : null,
     z22: round2(alt ? sonst : optL + sonst),
@@ -23025,20 +23048,19 @@ function renderKAPForm(kap, year, isJoint, spouse, kontoName, kontoNr, divSrc, f
 
   const rows = [
     { type:'header', text:'Erträge ohne deutschen Steuerabzug' },
-    { z:'18', text:`Inländische Kapitalerträge: Zinsen und Wertpapierleihe${jointNote}`, val:kap.z18, cls: kap.z18 > 0 ? 'pos' : 'neutral' },
-    { z:'19', text:`Ausländische Kapitalerträge (Saldo)${jointNote}`, val:kap.z19, cls: kap.z19 > 0 ? 'pos' : kap.z19 < 0 ? 'neg' : 'neutral', approx: divSrc==='~' },
+    { z:'19', text:`Ausländische Kapitalerträge (Saldo, einschließlich Zinsen)${jointNote}`, val:kap.z19, cls: kap.z19 > 0 ? 'pos' : kap.z19 < 0 ? 'neg' : 'neutral', approx: divSrc==='~' },
     { z:'20', text:`darin: Gewinne aus Aktienveräußerungen${jointNote}`, val:kap.z20, cls: kap.z20 > 0 ? 'pos' : 'neutral' },
     ...(kap.z21 !== null ? [{ z:'21', text:`darin: Stillhalterprämien und Gewinne aus Termingeschäften${jointNote}`, val:kap.z21, cls:'pos' }] : []),
     { z:'22', text:`darin: Verluste ohne Aktienverluste${jointNote}`, val:kap.z22, cls: kap.z22 > 0 ? 'neg' : 'neutral' },
     { z:'23', text:`darin: Verluste aus Aktienveräußerungen${jointNote}`, val:kap.z23, cls: kap.z23 > 0 ? 'neg' : 'neutral' },
     ...(kap.z24 !== null ? [{ z:'24', text:`darin: Verluste aus Termingeschäften${jointNote}`, val:kap.z24, cls: kap.z24 > 0 ? 'neg' : 'neutral' }] : []),
-    { type:'note', text:'Verluste in den Zeilen 22 bis 24 ohne Minuszeichen eintragen. PWC führt die Zinsen in Zeile 18; Vertragspartner ist IBKR Irland. Ein Ansatz in Zeile 19 ändert die Summe nicht.' },
+    { type:'note', text:'Verluste in den Zeilen 22 bis 24 ohne Minuszeichen eintragen. Ein negativer Saldo gehört mit Minuszeichen in Zeile 19. Zinsen und Wertpapierleihe stehen in Zeile 19, weil sie von IBKR Irland kommen. Der PWC-Report führt sie in Zeile 18; die Summe ist gleich.' },
     ...(kap.z23 > 0 || parseInt(year) > 2027 ? [{ type:'note', text:'Die Beschränkung der Aktienverluste auf Aktiengewinne ist laut BVerfG vom 17.11.2026 (2 BvL 3/21) verfassungswidrig, gilt aber bis zu einer Neuregelung weiter, längstens für Erträge bis 31.12.2027.' }] : []),
     { type:'header', text:'Sparer-Pauschbetrag und Quellensteuer' },
     { z:'17', text:'Pauschbetrag, der auf nicht erklärte Erträge bei anderen Banken entfällt' + jointNote, val:kap.z17, cls:'neutral' },
     { z:'41', text:`Anrechenbare, noch nicht angerechnete ausländische Steuern${jointNote}`, val:kap.z41, cls: kap.z41 > 0 ? 'pos' : 'neutral', approx: divSrc==='~' },
     ...(divSrc !== '(exakt PDF)' && kap.z41 > 0 ? [{ type:'note', text:'Bei US-REITs erstattet IBKR oft im Januar des Folgejahres einen Teil der Steuer. Für den endgültigen Wert auch die Flex Query des Folgejahres laden. Der PWC-Report rechnet nur Länder an, für die er einen DBA-Satz ausweist.' }] : []),
-    ...((flexYearlyResults[String(year)]?.qstUnbekannt || []).length ? [{ type:'note', text:'Quellensteuer nicht angesetzt, Höchstsatz unbekannt: ' + flexYearlyResults[String(year)].qstUnbekannt.join(', ') }] : []),
+    ...((flexYearlyResults[String(year)]?.qstUnbekannt || []).length ? [{ type:'note', text:'Quellensteuer nicht angesetzt, bitte klären: ' + flexYearlyResults[String(year)].qstUnbekannt.join(', ') }] : []),
     ...(kap.interest_wht > 0 ? [{ type:'note', text:`Auf Zinsen einbehaltene Steuer ${fmt(kap.interest_wht)}: nicht in Zeile 41 enthalten.` }] : []),
     ...(kap.vorab > 0 || kap.kapInv8 > 0 ? [{ type:'header', text:'Anlage KAP-INV (gesondert)' }] : []),
     ...(kap.kapInv8 > 0 ? [{ z:'8', text:`KAP-INV: Ausschüttungen sonstiger Investmentfonds${jointNote}`, val:kap.kapInv8, cls:'pos' }] : []),
@@ -23083,7 +23105,7 @@ function renderChecklist(kap, isJoint, kontoName) {
     { ok: false, text: 'Alle Beträge gegen Steuerbescheinigung abgleichen — bei Abweichung > 1% bitte Feedback senden' },
     { ok: false, text: 'Sparer-Pauschbetrag prüfen: Wie viel haben andere Banken schon verbraucht? (Zeile 17; CapTrader/IBKR nimmt keinen Freistellungsauftrag an)' },
     { ok: kap.z41 > 0, text: 'Anlage KAP: Quellensteuer-Anrechnung ' + fmt(kap.z41) + ' in Zeile 41 eintragen' },
-    { ok: false, text: `Anlage KAP: Zeile 18 ${fmt(kap.z18)}, Zeile 19 ${fmt(kap.z19)}, Zeile 22 ${fmt(kap.z22)} eintragen` },
+    { ok: false, text: `Anlage KAP: Zeile 19 ${fmt(kap.z19)}, Zeile 22 ${fmt(kap.z22)} eintragen` },
     { ok: false, text: isJoint ? `Gemeinschaftskonto: Anlage KAP für jeden Ehegatten separat ausfüllen (je 50%): ${kontoName.split(/ AND /i).join(' + ')}` : '' },
     { ok: false, text: 'WISO Steuer / ELSTER: Werte manuell in die entsprechenden Zeilen übertragen' },
   ].filter(i => i.text);
@@ -23325,7 +23347,7 @@ async function buildDOCXinBrowser(data) {
               cell('Betrag', { w:2400, bold:true, fill:'D6E4F0', right:true }),
             ]}),
             secRow('Erträge ohne deutschen Steuerabzug'),
-            ...[['18','Inländische Kapitalerträge (Zinsen, Wertpapierleihe)'],['19','Ausländische Kapitalerträge (Saldo)'],
+            ...[['19','Ausländische Kapitalerträge (Saldo, einschließlich Zinsen)'],
                 ['20','darin: Gewinne aus Aktienveräußerungen'],['21','darin: Stillhalterprämien, Gewinne aus Termingeschäften'],
                 ['22','darin: Verluste ohne Aktienverluste'],['23','darin: Verluste aus Aktienveräußerungen'],
                 ['24','darin: Verluste aus Termingeschäften']]
@@ -23358,7 +23380,7 @@ async function buildDOCXinBrowser(data) {
         h('4. Checkliste WISO Steuer / ELSTER', HeadingLevel.HEADING_1),
         ...[
           'Anlage KAP öffnen für: ' + (data.inhaberName || ehegatten[0] || kontoName),
-          ...['18','19','20','21','22','23','24','17','41'].filter(z => zeilen['z'+z]).map(z => 'Zeile ' + z + ': ' + fmtS(zeilen['z'+z])),
+          ...['19','20','21','22','23','24','17','41'].filter(z => zeilen['z'+z]).map(z => 'Zeile ' + z + ': ' + fmtS(zeilen['z'+z])),
           'Verluste in den Zeilen 22 bis 24 ohne Minuszeichen eintragen',
           'Währungsergebnis: Ansatz klären (Abschnitt 3)',
           'Alle Werte gegen CapTrader-Jahressteuerbescheinigung abgleichen',
@@ -24301,16 +24323,15 @@ function calcKiStFuerInhaber(gesamt_ertrag, anteil, kist_satz) {
 /**
  * Gibt KiSt-Zusammenfassung für das Ergebnis-Panel zurück.
  * Wird nach recalculate() aufgerufen wenn Ergebnisse vorliegen.
- * @param {number} gesamt_ertrag — steuerpflichtiger Gesamtertrag
+ * @param {number} ertrag_je_person — steuerpflichtiger Ertrag je Person
  */
-function getKiStSummary(gesamt_ertrag) {
+function getKiStSummary(ertrag_je_person) {
   const p       = loadProfile();
   const isJoint = (document.getElementById('account-type')?.value || 'single') === 'joint';
-  const anteil  = isJoint ? 0.5 : 1.0;
-
-  const i1 = calcKiStFuerInhaber(gesamt_ertrag, anteil, (p.inhaber1 || {}).kist || 0);
+  // Der Betrag kommt aus projiziereErgebnis() und ist bei Gemeinschaftskonten schon halbiert.
+  const i1 = calcKiStFuerInhaber(ertrag_je_person, 1, (p.inhaber1 || {}).kist || 0);
   const i2 = isJoint
-    ? calcKiStFuerInhaber(gesamt_ertrag, anteil, (p.inhaber2 || {}).kist || 0)
+    ? calcKiStFuerInhaber(ertrag_je_person, 1, (p.inhaber2 || {}).kist || 0)
     : null;
 
   return { i1, i2, isJoint, profile: p };

@@ -828,33 +828,43 @@ function buildActivitySummary(trades, positions, fxRateMap) {
 
 
 // ── ANRECHENBARE QUELLENSTEUER (Anlage KAP Zeile 41) ─────────────────────────
-// Höchstsätze auf die Bruttodividende. Länder mit DBA: Satz für Privatanleger.
-// BR: kein DBA mit Deutschland, brasilianischer Satz bis 31.12.2025 15 %.
+// Mit DBA: Spalte „anrechenbar“ der BZSt-Übersicht (Dividenden, Stand 01.01.2024).
+// IE, NO, GB: 0, weil Ermäßigungsanspruch besteht bzw. keine Steuer anfällt.
+// Muss mit engine/config.py übereinstimmen (geprüft in tests/test_kap.mjs).
 export const QST_HOECHSTSATZ = {
-  US: .15, DK: .15, NL: .15, CH: .15, NO: .15, SE: .15, FI: .15, AT: .15, BE: .15,
-  ES: .15, IT: .15, PL: .15, JP: .15, CA: .15, FR: .15, IE: .15, BR: .15, GB: 0,
+  US: .15, DK: .15, NL: .15, CH: .15, SE: .15, FI: .15, AT: .15, BE: .15, ES: .15, IT: .15,
+  PL: .15, JP: .15, CA: .15, PT: .15, LU: .15, AU: .15, FR: .128, IE: 0, NO: 0, GB: 0, DE: 0,
 };
+// Ohne DBA: § 32d Abs. 5 Satz 1 EStG, gezahlte Steuer bis 25 % des einzelnen Ertrags.
+export const QST_OHNE_DBA = { BR: .25 };
 
 /**
- * Anrechenbare Quellensteuer eines Steuerjahres, je Wertpapier begrenzt auf den
- * Höchstsatz. Erstattungen im Folgejahr mindern den Betrag, sobald auch die
- * Datei des Folgejahres geladen ist (z. B. US-REITs mit Kapitalrückzahlung).
+ * Anrechenbare Quellensteuer eines Steuerjahres. Die Grenze gilt je einzelnem
+ * Kapitalertrag (§ 32d Abs. 5 EStG). Dividende, Steuer und Erstattung gehören über
+ * die actionID zusammen (sonst Symbol + Ausschüttungsdatum); das Steuerjahr richtet
+ * sich nach der Dividende, auch wenn die Erstattung im Folgejahr gebucht wird.
+ * Nicht zuordenbare Buchungen werden nicht angesetzt, sondern in `unbekannt` gemeldet.
  */
 export function berechneAnrechenbareQst(buchungen, jahr) {
-  const je = {};
+  const je = {}, laender = {};
   for (const b of buchungen) {
-    if (!b.datum.startsWith(String(jahr))) continue;
-    const e = je[b.symbol] = je[b.symbol] || { land: b.land, div: 0, qst: 0 };
+    if (b.land) laender[b.symbol] = b.land;
+    const k = b.aktion || b.symbol + b.datum;
+    const e = je[k] = je[k] || { symbol: b.symbol, land: '', div: 0, qst: 0, jahr: '', steuerjahr: b.datum.slice(0, 4) };
     if (b.land) e.land = b.land;
-    if (b.steuer) e.qst -= b.eur; else e.div += b.eur;
+    if (b.steuer) e.qst -= b.eur; else { e.div += b.eur; e.jahr = e.jahr || b.datum.slice(0, 4); }
   }
   let einbehalten = 0, anrechenbar = 0; const unbekannt = new Set();
   for (const e of Object.values(je)) {
+    if ((e.jahr || e.steuerjahr) !== String(jahr) || Math.abs(e.qst) < 0.005) continue;
+    const land = e.land || laender[e.symbol] || '';
+    const satz = QST_HOECHSTSATZ[land] ?? QST_OHNE_DBA[land];
     einbehalten += e.qst;
-    if (e.qst > 0.005 && QST_HOECHSTSATZ[e.land] === undefined) { unbekannt.add(e.land || '?'); continue; }
-    anrechenbar += Math.max(0, Math.min(e.qst, e.div * (QST_HOECHSTSATZ[e.land] || 0)));
+    if (!e.jahr) unbekannt.add(`${e.symbol} (Steuer ohne zugehörige Dividende)`);
+    else if (satz === undefined) unbekannt.add(`${e.symbol} (Land ${land || 'unbekannt'})`);
+    else anrechenbar += Math.max(0, Math.min(e.qst, e.div * satz));
   }
-  return { einbehalten: round2(einbehalten), anrechenbar: round2(anrechenbar), unbekannt: [...unbekannt], jeWertpapier: je };
+  return { einbehalten: round2(einbehalten), anrechenbar: round2(anrechenbar), unbekannt: [...unbekannt], jeErtrag: je };
 }
 
 // ── ACTIVITY XML PARSER ──────────────────────────────────────────────────────
@@ -966,7 +976,8 @@ export function parseActivityXML(xmlText) {
       datum:   (el.getAttribute('settleDate') || el.getAttribute('dateTime') || el.getAttribute('reportDate') || '').replace(/^(\d{4})(\d\d)(\d\d).*$/, '$1-$2-$3').slice(0, 10),
       gebucht: el.getAttribute('reportDate') || '',
       symbol:  el.getAttribute('symbol'),
-      land:    el.getAttribute('issuerCountryCode') || '',
+      aktion:  el.getAttribute('actionID') || '',   // verbindet Dividende, Steuer und Erstattung
+      land:    el.getAttribute('issuerCountryCode') || landAusText(el.getAttribute('description')),
       steuer:  el.getAttribute('type') === 'Withholding Tax',
       text:    el.getAttribute('description') || '',
       eur:     parseFloat(el.getAttribute('amount') || '0') * (parseFloat(el.getAttribute('fxRateToBase') || '1') || 1),
@@ -1360,8 +1371,7 @@ function _xmlConvertCashTransaction(el, mappedCode) {
     description:   el.getAttribute('activityDescription') || el.getAttribute('description') || '',
     isin:          el.getAttribute('isin') || '',
     // Für QSt-Cockpit (Säule 2): Quellenland aus FRTAX-Beschreibung
-    // Das issuerCountryCode-Feld fehlt direkt — muss über SecuritiesInfo gejoint werden
-    // Workaround: aus symbol über bekannte Listen ableiten
+    // issuerCountryCode ist in CashTransactions gefüllt; Ersatz in berechneAnrechenbareQst()
     issuerCountry: el.getAttribute('issuerCountryCode') || null,
     isDividend:    code === 'DIV',
     isWithholding: code === 'FRTAX',
@@ -1673,7 +1683,7 @@ export function parseKiFlexCashCSV(csvText) {
     accountId,
     dateRange:     { from: allDates[0] || '', to: allDates[allDates.length-1] || '' },
     trades,
-    cashTransactions: cashResult,
+    cashTransactions: cashResult, qstBuchungen: csvQstBuchungen(cashRows),
     yearlyResults,
     summary:       buildKiFlexCashSummary(trades, cashResult, yearlyResults),
   };
@@ -1714,6 +1724,21 @@ function parseCashTransactions(rows) {
   return { dividenden, quellensteuer, zinsen };
 }
 
+// CSV-Zeilen in dieselbe Form wie die XML-Buchungen bringen (berechneAnrechenbareQst)
+function csvQstBuchungen(rows) {
+  return rows
+    .filter(r => ['Dividends','Payment In Lieu Of Dividends','Withholding Tax'].includes(r['Type']) && r['Symbol'])
+    .map(r => ({
+      datum:   formatDate((r['SettleDate'] || r['Date/Time'] || '').replace(/-/g, '').slice(0, 8)),
+      gebucht: r['ReportDate'] || '', symbol: r['Symbol'], aktion: r['ActionID'] || '',
+      land:    r['IssuerCountryCode'] || landAusText(r['Description']),
+      steuer:  r['Type'] === 'Withholding Tax', text: r['Description'] || '',
+      eur:     parseFloat(r['Amount'] || '0') * (parseFloat(r['FXRateToBase'] || '1') || 1),
+    }));
+}
+// IBKR beschreibt Steuerbuchungen als „… PER SHARE - US TAX“
+function landAusText(t) { return (/- ([A-Z]{2}) TAX\b/.exec(t || '') || [])[1] || ''; }
+
 function calcYearlyTaxFull(trades, cash, year) {
   // G/V aus Trades (exakt: FifoPnlRealized × FXRateToBase)
   const base = calcYearlyTax(trades, year);
@@ -1728,8 +1753,8 @@ function calcYearlyTaxFull(trades, cash, year) {
 
   const divEur = round2(divs.reduce((s, r) =>
     s + parseFloat(r['Amount'] || '0') * (parseFloat(r['FXRateToBase'] || '1') || 1), 0));
-  const whtEur = round2(whts.reduce((s, r) =>
-    s + Math.abs(parseFloat(r['Amount'] || '0')) * (parseFloat(r['FXRateToBase'] || '1') || 1), 0));
+  const qst    = berechneAnrechenbareQst(csvQstBuchungen(cash), year);
+  const whtEur = qst.anrechenbar;
   const intEur = round2(ints.reduce((s, r) =>
     s + parseFloat(r['Amount'] || '0') * (parseFloat(r['FXRateToBase'] || '1') || 1), 0));
 
@@ -1737,7 +1762,7 @@ function calcYearlyTaxFull(trades, cash, year) {
     ...base,
     // Anlage KAP Zeilen komplett
     z7_dividenden:  divEur,
-    z41_quellensteuer: whtEur,
+    z41_quellensteuer: whtEur, qstUnbekannt: qst.unbekannt,
     z14_zinsen:     intEur,
     // Rohdaten
     divEur, whtEur, intEur,
@@ -1864,7 +1889,7 @@ export function parseKiFlexFullCSV(csvText) {
     inhaber,
     dateRange:    { from: allDates[0]||'', to: allDates[allDates.length-1]||'' },
     trades,
-    cashTransactions: cashResult,
+    cashTransactions: cashResult, qstBuchungen: csvQstBuchungen(cashRows),
     yearlyResults,
     summary:      buildKiFlexCashSummary(trades, cashResult, yearlyResults),
   };

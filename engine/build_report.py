@@ -8,8 +8,9 @@ Integriert: fifo_fx.py (FX-FIFO) + kapmassnm.py (Kapitalmaßnahmen)
 import sys, xml.etree.ElementTree as ET, json, os
 from collections import defaultdict
 from datetime import datetime
-from config import XML_PFADE, STEUERJAHR, KONTO_ID, OUTPUT_DIR, DBA_SAETZE
+from config import XML_PFADE, STEUERJAHR, KONTO_ID, OUTPUT_DIR, DBA_SAETZE, OHNE_DBA, PERSONEN
 from neuberechnung import berechne, stufe
+from quellensteuer import lies_buchungen, anrechenbar
 from fifo_fx import fx_fifo_from_lines
 from kapmassnm import compute_kapmassnm
 
@@ -44,7 +45,7 @@ def numcell(v):
     return '0,00\u00a0EUR'
 CL  = {'US':'🇺🇸 USA','GB':'🇬🇧 Großbritannien','BR':'🇧🇷 Brasilien',
        'DK':'🇩🇰 Dänemark','SE':'🇸🇪 Schweden'}
-DBA = DBA_SAETZE
+DBA = {**DBA_SAETZE, **OHNE_DBA}
 
 # ── 1. Optionen / Stillhalter ─────────────────────────────────────────────────
 opt = defaultdict(lambda: {'p':0,'r':0,'desc':'','und':''})
@@ -102,12 +103,13 @@ km_symbols   = {e.symbol for e in km_report.ergebnisse}
 
 # ── 6. KAP-Zeilen ─────────────────────────────────────────────────────────────
 # Rechenkern und Eingangsprüfung: neuberechnung.py
-_inp, _vt, FEHLER, HINWEISE = berechne(STEUERJAHR, XMLS)
+_inp, _vt, FEHLER, HINWEISE = berechne(STEUERJAHR, XMLS, PERSONEN)
 kap19   = _vt.kap_z19;  kap20 = _vt.kap_z20
 kap22   = _vt.kap_z22;  kap23 = _vt.kap_z23
 kap41   = _vt.kap_z41;  SPARER = 1000.0
-kap19_pos = _inp.topf1_brutto_positiv + max(0, km_sachausch)
-kap19_neg = _inp.topf1_brutto_negativ + min(0, km_gl)
+kap19_pos = _inp.topf1_brutto_positiv   # enthält Kapitalmaßnahmen bereits
+kap19_neg = _inp.topf1_brutto_negativ
+tax_anr   = kap41                       # je Ausschüttung, inkl. Erstattungen des Folgejahres
 
 # ── 7. Positionen ─────────────────────────────────────────────────────────────
 def plist(pos):
@@ -144,14 +146,16 @@ def opt_rows():
                     f'<td class="num {nc}">{numcell(n)}</td></tr>')
     return '\n'.join(rows)
 
+QST_JE = anrechenbar(lies_buchungen([ET.parse(p).getroot() for p in XMLS]), STEUERJAHR)[2]
+
 def div_rows():
     rows = []
     for co in sorted(divs.keys()):
         syms = divs[co]; dba = DBA.get(co, 0)
-        rows.append(f'<tr class="grp"><td colspan="5"><b>{CL.get(co,co)} — DBA {int(dba*100)} %</b></td></tr>')
+        rows.append(f'<tr class="grp"><td colspan="5"><b>{CL.get(co,co)} — höchstens {dba*100:.4g} %</b></td></tr>')
         ct = cv = ca = 0
         for sym, d in sorted(syms.items()):
-            anr = min(d['tax'], d['div'] * dba)
+            anr = QST_JE.get(sym, 0)
             ct += d['div']; cv += d['tax']; ca += anr
             rows.append(f'<tr><td>{sym}</td><td class="meta">{d["desc"]}</td>'
                         f'<td class="num">{fmt(d["div"])}</td>'
@@ -455,7 +459,7 @@ Verfall wertlos = kein zusätzlicher Steuertatbestand.</div>
   <th class="num">Einbeh. QST</th><th class="num">Anrechenbar (DBA)</th></tr></thead>
 <tbody>
 {div_rows()}
-<tr class="grp"><td colspan="2"><b>Gesamt (50 Transaktionen, 4 Länder)</b></td>
+<tr class="grp"><td colspan="2"><b>Gesamt</b></td>
   <td class="num pos"><b>+{fmt(div_total)}</b></td>
   <td class="num neg"><b>−{fmt(tax_total)}</b></td>
   <td class="num pos"><b>+{fmt(tax_anr)}</b></td></tr>

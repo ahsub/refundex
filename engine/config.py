@@ -25,15 +25,17 @@ OUTPUT_DIR = os.path.join(BASE_DIR, 'output')
 # ── Sparer-Pauschbetrag ───────────────────────────────────────────────────────
 SPARER_PAUSCHBETRAG = 1000.0   # EUR je Person (2025: 1.000 EUR)
 
-# ── DBA-Quellensteuersätze ────────────────────────────────────────────────────
+# ── Anrechenbare Quellensteuer auf Dividenden ─────────────────────────────────
+# Mit DBA: Spalte „anrechenbar“ der BZSt-Übersicht, Stand 01.01.2024.
+# IE, NO, GB: 0, weil Ermäßigungsanspruch im Quellenstaat besteht bzw. keine Steuer anfällt.
+# Muss mit QST_HOECHSTSATZ in modules/ko-flex.js übereinstimmen (tests/test_kap.mjs).
 DBA_SAETZE = {
-    'US': 0.15,   # USA: 15 % DBA-Höchstsatz
-    'BR': 0.15,   # Brasilien: 15 %
-    'DK': 0.15,   # Dänemark: 15 %
-    'GB': 0.00,   # Großbritannien: 0 % (keine QST auf Dividenden)
-    'NL': 0.15,   # Niederlande: 15 %
-    'DE': 0.00,   # Deutschland: wird durch KapESt-Abzug abgegolten
+    'US': 0.15, 'DK': 0.15, 'NL': 0.15, 'CH': 0.15, 'SE': 0.15, 'FI': 0.15, 'AT': 0.15,
+    'BE': 0.15, 'ES': 0.15, 'IT': 0.15, 'PL': 0.15, 'JP': 0.15, 'CA': 0.15, 'PT': 0.15,
+    'LU': 0.15, 'AU': 0.15, 'FR': 0.128, 'IE': 0.0, 'NO': 0.0, 'GB': 0.0, 'DE': 0.0,
 }
+# Ohne DBA: § 32d Abs. 5 Satz 1 EStG, gezahlte Steuer bis 25 % des einzelnen Ertrags
+OHNE_DBA = {'BR': 0.25}
 
 # ── Ländernamen für Report ────────────────────────────────────────────────────
 LAENDER = {
@@ -46,3 +48,6 @@ LAENDER = {
     'DE': '🇩🇪 Deutschland',
     'IE': '🇮🇪 Irland',
 }
+
+# ── Kontoinhaber ──────────────────────────────────────────────────────────────
+PERSONEN = int(os.environ.get('REFUNDEX_PERSONEN', '1'))   # 2 = Gemeinschaftskonto

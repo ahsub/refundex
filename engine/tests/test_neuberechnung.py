@@ -5,8 +5,10 @@ def tr(i,d,bs,q,cash,cat='OPT',sym='X P100'):
     return f'<Trade transactionID="{i}" tradeDate="{d}" buySell="{bs}" quantity="{q}" netCash="{cash}" fxRateToBase="0.9" assetCategory="{cat}" symbol="{sym}" currency="USD"/>'
 def li(d,c,a,cat='',sym='',isin='',qty='',land='US',cur='EUR',lv='BaseCurrency'):
     return f'<StatementOfFundsLine levelOfDetail="{lv}" date="{d}" activityCode="{c}" amount="{a}" currency="{cur}" fxRateToBase="1" assetCategory="{cat}" symbol="{sym}" securityID="{isin}" issuerCountryCode="{land}" tradeQuantity="{qty}"/>'
-def datei(tmp,j,t,l,bis='1231'):
-    p=tmp/f'{j}.xml'; p.write_text(f'<FlexQueryResponse><FlexStatements><FlexStatement accountId="U0" fromDate="{j}0101" toDate="{j}{bis}"><Trades>{"".join(t)}</Trades><StmtFunds>{"".join(l)}</StmtFunds><CorporateActions/></FlexStatement></FlexStatements></FlexQueryResponse>'); return str(p)
+def ct(typ,d,eur,akt='1',sym='A',land='US',geb='',text=''):
+    return f'<CashTransaction type="{typ}" symbol="{sym}" settleDate="{d}" reportDate="{geb or d}" amount="{eur}" fxRateToBase="1" issuerCountryCode="{land}" actionID="{akt}" levelOfDetail="SUMMARY" description="{text}"/>'
+def datei(tmp,j,t,l,bis='1231',c=(),rest=''):
+    p=tmp/f'{j}.xml'; p.write_text(f'<FlexQueryResponse><FlexStatements><FlexStatement accountId="U0" fromDate="{j}0101" toDate="{j}{bis}"><Trades>{"".join(t)}</Trades><StmtFunds>{"".join(l)}</StmtFunds><CorporateActions/><CashTransactions>{"".join(c)}</CashTransactions>{rest}</FlexStatement></FlexStatements></FlexQueryResponse>'); return str(p)
 
 def basis(tmp, bis='1231', extra=()):
     a=datei(tmp,2024,[tr(1,'20240105','SELL',-1,100)],[
@@ -15,7 +17,8 @@ def basis(tmp, bis='1231', extra=()):
     b=datei(tmp,2025,[tr(2,'20250105','SELL',-1,1000),tr(3,'20250205','BUY',1,-400)],[
         li('20250105','SELL',900,'OPT'), li('20250105','SELL',900,'OPT',lv='Currency'),
         li('20250205','BUY',-360,'OPT'), li('20250301','DIV',100,'STK','A','I1'),
-        li('20250301','FRTAX',-30,'STK','A','I1'), li('20250401','SELL',2500,'STK','A','I1',-10), *extra],bis)
+        li('20250301','FRTAX',-30,'STK','A','I1'), li('20250401','SELL',2500,'STK','A','I1',-10), *extra],bis,
+        [ct('Dividends','20250301',100),ct('Withholding Tax','20250301',-30)])
     return [a,b]
 
 def test_komplett(tmp_path):
@@ -27,3 +30,60 @@ def test_unvollstaendiges_jahr(tmp_path):
     assert any('nicht vollständig' in x for x in berechne(2025,basis(tmp_path,'0930'))[2])
 def test_unbekannte_buchung(tmp_path):
     assert any('XYZ' in x for x in berechne(2025,basis(tmp_path,extra=[li('20250501','XYZ',12,'STK','A','I1')]))[2])
+
+
+# ── Fälle aus dem Review vom 28.12.2026 ───────────────────────────────────────
+from verlusttoepfe import KapitaleinkunfteInput, berechne_verlusttoepfe, VerlustvortragState
+from quellensteuer import lies_buchungen, anrechenbar
+import xml.etree.ElementTree as ET
+def topf(v=None, p=1000.0, **k): return berechne_verlusttoepfe(KapitaleinkunfteInput(steuerjahr=2025, **k), v, sparer_pauschs=p)
+def qst(jahr, *c): return anrechenbar(lies_buchungen([ET.fromstring('<a>'+''.join(c)+'</a>')]), jahr)
+D='Dividends'; W='Withholding Tax'
+
+def test_fall_a():
+    e=topf(dividenden=1000,stillhalter_praemien=5000,stillhalter_glatt=-3000); assert (e.kap_z19,e.kap_z22)==(3000,3000)
+def test_fall_b():
+    e=topf(dividenden=1000,stillhalter_praemien=5000,stillhalter_glatt=-3000,aktien_gewinne=500,aktien_verluste=-200)
+    assert (e.kap_z19,e.kap_z20,e.kap_z22,e.kap_z23)==(3300,500,3000,200)
+def test_fall_d_negativer_saldo():
+    e=topf(dividenden=1000,stillhalter_praemien=20000,stillhalter_glatt=-60000); assert e.kap_z19==-39000 and e.vortrag_neu.allgemein==-39000
+def test_fall_e_erstattung_im_folgejahr():
+    a=[ct(D,'20250301',100),ct(W,'20250301',-15)]
+    assert qst(2025,*a)[0]==pytest.approx(15)
+    assert qst(2025,*a,ct(W,'20250301',5,geb='20260130'))[0]==pytest.approx(10)   # so bucht IBKR
+    assert qst(2025,*a,ct(W,'20260130',5))[0]==pytest.approx(10)                  # nur über actionID zuordenbar
+def test_erstattung_fuer_vorjahr_mindert_nicht_das_laufende_jahr():
+    assert qst(2025,ct(D,'20250301',100),ct(W,'20250301',-15),ct(D,'20240301',100,'9'),ct(W,'20240301',-15,'9'),ct(W,'20240301',5,'9',geb='20250130'))[0]==pytest.approx(15)
+def test_grenze_je_ausschuettung():
+    assert qst(2025,ct(D,'20250301',100,'1'),ct(W,'20250301',-30,'1'),ct(D,'20250601',100,'2'))[0]==pytest.approx(15)
+@pytest.mark.parametrize('land,w,soll',[('BR',-15,15),('BR',-30,25),('IE',-25,0),('NO',-25,0),('FR',-25,12.8),('IT',-26,15)])
+def test_laendersaetze(land,w,soll):
+    s,offen,_=qst(2025,ct(D,'20250301',100,land=land),ct(W,'20250301',w,land=land)); assert s==pytest.approx(soll) and not offen
+def test_unbekanntes_land_wird_gemeldet():
+    assert qst(2025,ct(D,'20250301',100,land='XX'),ct(W,'20250301',-10,land='XX'))[1]
+    assert qst(2025,ct(D,'20250301',100,land=''),ct(W,'20250301',-10,land='',text='X - US TAX'))[0]==pytest.approx(10)
+def test_steuer_ohne_dividende_wird_gemeldet():
+    assert qst(2025,ct(W,'20250301',-10,'7'))[1]
+def test_vortrag():
+    assert topf(VerlustvortragState(allgemein=-5000),dividenden=8000).steuerpflichtig==2000
+    assert topf(VerlustvortragState(termingeschaefte=-5000),dividenden=8000).steuerpflichtig==2000
+def test_vortrag_und_personen_im_rechenlauf(tmp_path):
+    p=basis(tmp_path); a=berechne(2025,p)[1]; b=berechne(2025,p,2,VerlustvortragState(allgemein=-100))[1]
+    assert a.steuerpflichtig==pytest.approx(140) and b.steuerpflichtig==0 and b.vortrag_neu.allgemein==0 and a.kap_z19==b.kap_z19
+def test_feld_fehlt_in_einem_datensatz(tmp_path):
+    t=tr(2,'20250105','SELL',-1,1000)+tr(3,'20250205','BUY',1,-400).replace('fxRateToBase="0.9"','')
+    assert any('fxRateToBase fehlt in 1' in x for x in berechne(2025,[datei(tmp_path,2025,[t],[li('20250105','SELL',540,'OPT')])])[2])
+def offen(q): return f'<OpenPositions><OpenPosition assetCategory="OPT" symbol="X P100" position="{q}"/></OpenPositions>'
+def zwei(tmp,q,bs,m,cash):
+    return [datei(tmp,2024,[],[li('20240110','DIV',1,'STK','A','I1')],rest=offen(q)), datei(tmp,2025,[tr(5,'20250105',bs,m,cash)],[li('20250105',bs,cash*.9,'OPT')])]
+def test_long_option_aus_vorjahr(tmp_path):
+    assert any('Gekaufte Optionen' in x for x in berechne(2025,zwei(tmp_path,1,'SELL',-1,500))[2])
+def test_short_option_aus_vorjahr_ist_kein_kauf(tmp_path):
+    assert not any('Gekaufte' in x or 'unklar' in x for x in berechne(2025,zwei(tmp_path,-1,'BUY',1,-500))[2])
+def test_bestand_ohne_vorjahresdatei_unklar(tmp_path):
+    p=datei(tmp_path,2025,[tr(5,'20250105','SELL',-1,500)],[li('20250105','SELL',450,'OPT')],rest='<PriorPeriodPosition symbol="X P100" date="20241231"/>')
+    assert any('unklar' in x for x in berechne(2025,[p])[2])
+def test_verfall_mit_geldbetrag(tmp_path):
+    assert any('EXP' in x for x in berechne(2025,basis(tmp_path,extra=[li('20250501','EXP',12,'OPT','X')]))[2])
+def test_corp_ohne_auswertung(tmp_path):
+    assert any('Kapitalmaßnahme' in x for x in berechne(2025,basis(tmp_path,extra=[li('20250501','CORP',12,'STK','Q','I9')]))[2])

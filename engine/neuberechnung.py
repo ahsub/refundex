@@ -2,20 +2,28 @@
 """
 neuberechnung.py — Anlage KAP aus Flex-Query-XML, mit Eingangsprüfung.
 Aufruf: python neuberechnung.py 2025 2023.xml 2024.xml 2025.xml
+        --personen 2        Gemeinschaftskonto (Pauschbetrag 2.000 EUR, Anteil je Person)
+        --vortrag datei.json festgestellte Verlustvorträge (Format: verlusttoepfe.py)
 Optionen: Cash-Basis aus Trades (SELL = Einnahme, BUY = Ausgabe), Gegenprobe
-gegen Statement of Funds. Bei FEHLER sind die Zahlen nicht verwendbar.
+gegen Statement of Funds. Gekaufte Optionen werden nicht gerechnet, sondern gemeldet.
+Verlustvorträge ändern die Formularzeilen nicht, nur die interne Verrechnung.
+Bei FEHLER sind die Zahlen nicht verwendbar.
 """
-import sys, xml.etree.ElementTree as ET
+import argparse, json, sys, xml.etree.ElementTree as ET
 from collections import defaultdict
-from config import DBA_SAETZE
+from quellensteuer import lies_buchungen, anrechenbar
 from fifo_fx import fx_fifo_from_lines
 from kapmassnm import compute_kapmassnm
 from aktien_fifo import compute_aktien_fifo
-from verlusttoepfe import KapitaleinkunfteInput, berechne_verlusttoepfe
+from verlusttoepfe import KapitaleinkunfteInput, berechne_verlusttoepfe, lade_verlustvortrag
 
 PFLICHT = {'Trade': ['tradeDate','buySell','quantity','netCash','fxRateToBase','assetCategory','symbol','currency','transactionID'],
            'StatementOfFundsLine': ['date','activityCode','amount','currency','fxRateToBase','assetCategory','issuerCountryCode','tradeQuantity','securityID']}
-BEKANNT = {'PIL','BUY','SELL','ASSIGN','DIV','FRTAX','CINT','DINT','FOREX','DEP','WITH','CORP','OFEE','EXE','EXP','STAX','ADJ'}  # STAX/ADJ: Gebührensteuer, Umrechnung — nicht steuerbar
+NICHT_LEER = {'Trade': ['tradeDate','buySell','quantity','netCash','fxRateToBase','assetCategory','symbol','currency'],
+              'StatementOfFundsLine': ['date','activityCode','amount','currency']}
+VERARBEITET = {'BUY','SELL','DIV','PIL','FRTAX','CINT','DINT','FOREX','ASSIGN','CORP'}  # ASSIGN: aktien_fifo, CORP: kapmassnm
+NEUTRAL = {'DEP','WITH','STAX','ADJ','OFEE'}   # Ein-/Auszahlung, Gebühren (§ 20 Abs. 9), Umrechnung
+OHNE_GELD = {'EXP','EXE'}                      # Verfall/Ausübung: nur ohne Geldbetrag zulässig
 num = lambda e, k: float((e.get(k) or '0').replace(',', ''))
 
 def stufe(lines, name):
@@ -23,7 +31,7 @@ def stufe(lines, name):
     lv = {l.get('levelOfDetail', '') for l in lines}
     return [l for l in lines if l.get('levelOfDetail', '') == name] if name in lv else lines
 
-def berechne(jahr, pfade):
+def berechne(jahr, pfade, personen=1, vortrag=None):
     jahr = str(jahr); fehler = []; hinweise = []; trades = {}; lines = []; konten = set(); jahre = set(); roots = []
     for p in pfade:
         root = ET.parse(p).getroot(); roots.append(root); st = root.findall('.//FlexStatement')
@@ -41,6 +49,10 @@ def berechne(jahr, pfade):
                 continue
             fehlt = [f for f in felder if not any(f in e.attrib for e in els)]
             if fehlt: fehler.append(f'{p}: {tag} ohne Feld {", ".join(fehlt)}')
+            # jeder einzelne Datensatz muss vollständig sein
+            for f in NICHT_LEER[tag]:
+                n = sum(1 for e in els if e.get('levelOfDetail','EXECUTION') in ('EXECUTION','BaseCurrency','Currency','') and not (e.get(f) or '').strip())
+                if n and f not in fehlt: fehler.append(f'{p}: {tag}, Feld {f} fehlt in {n} Datensätzen')
         for t in root.findall('.//Trade'):
             if t.get('levelOfDetail','EXECUTION') in ('EXECUTION',''):
                 trades[t.get('transactionID') or t.get('tradeID') or id(t)] = t
@@ -52,23 +64,33 @@ def berechne(jahr, pfade):
     basis = [l for l in stufe(lines, 'BaseCurrency') if l.get('currency') == 'EUR' and l.get('date','').startswith(jahr)]
     fxl = [l for l in stufe(lines, 'Currency') if l.get('currency') != 'EUR']
 
-    # Optionen aus Trades; Position mitführen, um gekaufte Optionen zu erkennen
-    ein = aus = 0.0; pos = defaultdict(float); lang = set()
-    # Rückkauf einer Position aus dem Vorjahr ist kein Optionskauf (Vorzeichen fehlt im Export)
-    vor = [p for r in roots for p in r.findall('.//PriorPeriodPosition')]
+    # Optionen aus Trades. Startposition mit Vorzeichen: Bestand am Vorjahresende
+    # (OpenPositions der Vorjahresdatei), sonst aus den Trades der Vorjahre.
+    ein = aus = 0.0; pos = defaultdict(float); lang = set(); vj = str(int(jahr)-1)
+    TERMIN = ('OPT','FOP','WAR','FUT','CFD')
+    vorjahr = [r for r in roots if any(s.get('fromDate','')[:4] == vj for s in r.iter('FlexStatement'))]
+    schluss = [p for r in vorjahr for p in r.iter('OpenPosition')]
+    for p in schluss:
+        if p.get('assetCategory') in TERMIN and p.get('levelOfDetail','SUMMARY') != 'LOT': pos[p.get('symbol')] = num(p,'position')
+    geordnet = sorted((t for t in trades.values() if t.get('assetCategory') in TERMIN),
+                      key=lambda t: (t.get('tradeDate',''), t.get('dateTime',''), t.get('transactionID','')))
+    menge = lambda t: abs(num(t,'quantity')) * (1 if t.get('buySell','').startswith('BUY') else -1)
+    if not schluss:
+        for t in geordnet:
+            if t.get('tradeDate','')[:4] < jahr: pos[t.get('symbol')] += menge(t)
+    # PriorPeriodPosition nennt nur das Symbol, nicht die Richtung
+    vor = [p for r in roots for p in r.iter('PriorPeriodPosition')]
     start = min((p.get('date') for p in vor), default='')
-    bestand = {p.get('symbol') for p in vor if p.get('date') == start}
-    # nach Kapitalmaßnahme umbenannte Kontrakte: Verfall/Zuteilung ohne Zahlung
-    
-    for t in sorted(trades.values(), key=lambda t: (t.get('tradeDate',''), t.get('dateTime',''), t.get('transactionID',''))):
-        if t.get('assetCategory') not in ('OPT','FOP','WAR','FUT','CFD'): continue
-        s = t.get('symbol'); q = num(t,'quantity'); q = abs(q) if t.get('buySell','').startswith('BUY') else -abs(q)
-        pos[s] += q; eur = num(t,'netCash') * num(t,'fxRateToBase')
-        if t.get('tradeDate','').startswith(jahr):
-            if pos[s] > 1e-6 and s not in bestand and abs(num(t,'netCash')) > .005: lang.add(s)
-            if t.get('assetCategory') in ('FUT','CFD'): fehler.append(f'{s}: Futures/CFD nicht unterstützt')
-            if t.get('buySell','').startswith('SELL'): ein += eur
-            else: aus += eur
+    unklar = {p.get('symbol') for p in vor if p.get('date') == start} if not vorjahr else set()
+    lang |= {s for s, q in pos.items() if q > 1e-6 and schluss}
+    for t in geordnet:
+        if not t.get('tradeDate','').startswith(jahr): continue
+        s = t.get('symbol'); q = menge(t); davor = pos[s]; pos[s] += q; bar = num(t,'netCash'); eur = bar * num(t,'fxRateToBase')
+        if t.get('assetCategory') in ('FUT','CFD'): fehler.append(f'{s}: Futures/CFD nicht unterstützt')
+        if s in unklar: fehler.append(f'{s}: Bestand aus dem Vorjahr, Kauf oder Verkauf unklar. Datei {vj} mitladen')
+        elif abs(bar) > .005 and (pos[s] > 1e-6 or davor > 1e-6): lang.add(s)
+        if q < 0: ein += eur
+        else: aus += eur
     if lang: fehler.append(f'Gekaufte Optionen, Einzelprüfung nötig: {", ".join(sorted(lang))}')
     sof = sum(num(l,'amount') for l in basis if l.get('assetCategory') == 'OPT' and l.get('activityCode') in ('BUY','SELL'))
     if abs(sof - (ein+aus)) > 5: fehler.append(f'Optionen: Trades netto {ein+aus:.2f}, Statement of Funds {sof:.2f} EUR')
@@ -77,39 +99,56 @@ def berechne(jahr, pfade):
     for l in basis:
         c = l.get('activityCode',''); a = num(l,'amount'); codes[c] += a
         if c in ('DIV','PIL','FRTAX') and l.get('securityID'):
-            d = div[l.get('securityID')]; d[1 if c == 'FRTAX' else 0] += -a if c == 'FRTAX' else a
-            d[2] = l.get('issuerCountryCode',''); d[3] = l.get('symbol','')
+            d = div[l.get('securityID')]; d[3] = l.get('symbol','')
+            if c != 'FRTAX': d[0] += a
             if l.get('subCategory') in ('ETF','REIT'): hinweise.append(f'{d[3]}: {l.get("subCategory")} — Anlage KAP-INV prüfen')
         elif c == 'FRTAX': hinweise.append(f'Quellensteuer ohne Wertpapier: {a:.2f} EUR (nicht in Zeile 41)')
         elif c == 'CINT':
             if 'SYEP' in l.get('activityDescription','') or 'Securities' in l.get('activityDescription',''): syep += a
             else: zins += a
         elif c == 'DINT': soll += a
+    for l in basis:
+        if l.get('activityCode') in ('DIV','PIL','FRTAX') and l.get('symbol') and not l.get('securityID'):
+            fehler.append(f'{l.get("symbol")}: {l.get("activityCode")} ohne ISIN')
+        if l.get('activityCode') == 'ASSIGN' and l.get('assetCategory') != 'STK' and abs(num(l,'amount')) > .005:
+            fehler.append(f'{l.get("symbol")}: Barausgleich bei Zuteilung nicht unterstützt')
     for c, v in codes.items():
-        if c not in BEKANNT and abs(v) > .005: fehler.append(f'Buchungsart „{c}“ nicht verarbeitet: {v:.2f} EUR')
-    qst = 0.0
-    for b, w, land, sym in div.values():
-        if w > .005 and land not in DBA_SAETZE: fehler.append(f'{sym}: kein DBA-Satz für {land}')
-        qst += max(0, min(w, b * DBA_SAETZE.get(land, 0)))
+        if abs(v) < .005 or c in VERARBEITET or c in NEUTRAL: continue
+        fehler.append(f'Buchungsart „{c}“ ' + ('mit Geldbetrag' if c in OHNE_GELD else 'nicht verarbeitet') + f': {v:.2f} EUR')
+    buchungen = lies_buchungen(roots)
+    if any(l.get('activityCode') == 'FRTAX' and l.get('symbol') for l in basis) and not buchungen:
+        fehler.append('Abschnitt CashTransactions fehlt, Quellensteuer nicht berechenbar')
+    qst, offen, _ = anrechenbar(buchungen, jahr)
+    fehler += ['Quellensteuer ' + o for o in offen]
 
     fx = fx_fifo_from_lines(fxl, jahr).values()
     km = compute_kapmassnm(pfade, jahr); akt = compute_aktien_fifo(pfade, jahr); fehler += akt.warnungen
+    bekannt = {e.symbol for e in km.ergebnisse}
+    for l in basis:
+        if l.get('activityCode') == 'CORP' and abs(num(l,'amount')) > .005 and l.get('symbol') not in bekannt:
+            fehler.append(f'Kapitalmaßnahme {l.get("symbol")} mit {num(l,"amount"):.2f} EUR nicht ausgewertet')
     inp = KapitaleinkunfteInput(steuerjahr=int(jahr), stillhalter_praemien=ein, stillhalter_glatt=aus,
         dividenden=sum(d[0] for d in div.values()), zinsen=zins, syep=syep, sollzinsen=soll,
         fx_gewinne=sum(r.gewinn_guthaben for r in fx), fx_verluste=sum(r.verlust_guthaben for r in fx),
         km_sachausch=km.gesamt_sachausch, km_gl=km.gesamt_gewinn+km.gesamt_verlust,
         aktien_gewinne=akt.gewinne, aktien_verluste=akt.verluste, quellensteuer_anr=qst)
+    if vortrag is None: hinweise.append('Ohne Verlustvortrag gerechnet; die Formularzeilen ändert das nicht')
     if jahr in jahre and str(int(jahr)+1) not in jahre and any(l.get('subCategory') == 'REIT' for l in basis):
         hinweise.append('US-REIT im Depot: Datei des Folgejahres laden, damit erstattete Quellensteuer Zeile 41 mindert')
-    return inp, berechne_verlusttoepfe(inp, sparer_pauschs=2000.0), fehler, sorted(set(hinweise))
+    return inp, berechne_verlusttoepfe(inp, vortrag, sparer_pauschs=1000.0 * personen), list(dict.fromkeys(fehler)), sorted(set(hinweise))
 
 if __name__ == '__main__':
-    inp, e, fehler, hinweise = berechne(sys.argv[1], sys.argv[2:])
+    ap = argparse.ArgumentParser(); ap.add_argument('jahr'); ap.add_argument('dateien', nargs='+')
+    ap.add_argument('--personen', type=int, default=1); ap.add_argument('--vortrag')
+    a = ap.parse_args()
+    if a.vortrag:   # fehlender Vortrag darf nicht still als 0 gelten
+        if str(int(a.jahr)-1) not in json.load(open(a.vortrag)): sys.exit(f'{a.vortrag}: kein Eintrag für {int(a.jahr)-1}')
+    inp, e, fehler, hinweise = berechne(a.jahr, a.dateien, a.personen, lade_verlustvortrag(a.vortrag, int(a.jahr)) if a.vortrag else None)
     for k, v in vars(inp).items():
         if v and k != 'steuerjahr': print(f'{k:24}{v:14.2f}')
     print(f'\n{"":10}{"gesamt":>14}{"je Person":>14}')
     for z in ('19','20','22','23','41'):
-        v = getattr(e, 'kap_z'+z); print(f'Zeile {z:4}{v:14.2f}{v/2:14.2f}')
+        v = getattr(e, 'kap_z'+z); print(f'Zeile {z:4}{v:14.2f}{v/a.personen:14.2f}')
     for h in hinweise: print('Hinweis:', h)
     for f in fehler: print('FEHLER:', f)
     sys.exit(bool(fehler))

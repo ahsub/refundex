@@ -21,19 +21,23 @@ Python-basierte Steuerberechnungs-Engine für deutsche IBKR/CapTrader-Depot-Ausw
 - **Allgemeiner Topf:** Dividenden, Zinsen, Stillhaltergeschäfte, Termingeschäfte, Währungen, Kapitalmaßnahmen. Keine 20.000-EUR-Grenze mehr.
 - **Aktientopf:** Aktienverluste nur gegen Aktiengewinne (§ 20 Abs. 6 Satz 4 EStG). Laut BVerfG vom 17.11.2026 (2 BvL 3/21) verfassungswidrig, bis zur Neuregelung weiter anwendbar, längstens für Erträge bis 31.12.2027.
 
-Zeile 19 ist der Saldo aller Erträge, die Zeilen 20, 22 und 23 sind darin enthalten.
+Zeile 19 ist der Saldo aller Erträge, die Zeilen 20, 22 und 23 sind darin enthalten. Zinsen und Wertpapierleihe
+ausländischer Broker gehören ebenfalls in Zeile 19. Verlustvorträge ändern die Formularzeilen nicht.
+
+**Zeile 41:** Grenze je Ausschüttung, siehe `quellensteuer.py`. Für Erstattungen die Datei des Folgejahres mitladen.
 
 ## Eingangsprüfung
 
 `neuberechnung.py` meldet FEHLER bei fehlenden Feldern, unvollständigem Jahr, unbekannten Buchungsarten,
-gekauften Optionen und wenn Trades und Statement of Funds nicht zusammenpassen. Dann sind die Zahlen nicht verwendbar.
+gekauften Optionen, unklaren Vorjahresbeständen, ungeklärter Quellensteuer und wenn Trades und Statement of Funds nicht zusammenpassen. Dann sind die Zahlen nicht verwendbar.
 
 ## Quickstart
 
 ```bash
-python neuberechnung.py 2025 2023.xml 2024.xml 2025.xml 2026.xml   # Werte der Anlage KAP
-python build_report.py     # HTML-Report, Dateien nach engine/data/ (siehe config.py)
+python neuberechnung.py 2025 2023.xml 2024.xml 2025.xml 2026.xml --personen 2   # Werte der Anlage KAP
+REFUNDEX_PERSONEN=2 python build_report.py     # HTML-Report, Dateien nach engine/data/ (siehe config.py)
 pytest tests/ -v           # Tests mit echten Daten nur mit REFUNDEX_TESTDATEN=<Ordner>, sonst übersprungen
+cd .. && node --test tests/test_kap.mjs   # Browser-Logik, Fälle A bis E
 ```
 
 ---
