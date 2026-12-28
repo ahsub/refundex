@@ -11,7 +11,7 @@ const trade = (d, q, cash, o = {}) => el('Trade', { levelOfDetail: 'EXECUTION', 
 const ca = (d, typ, k, sym, q, id, o = {}) => el('CorporateAction', { levelOfDetail: 'DETAIL', transactionID: nr++, actionID: id, type: typ, conid: k, symbol: sym, quantity: q, proceeds: 0, fxRateToBase: 1, assetCategory: 'STK', dateTime: `${d};202500`, reportDate: d, actionDescription: '', ...o });
 const fx = (d, betrag, kurs, o = {}) => el('StatementOfFundsLine', { levelOfDetail: 'Currency', date: d, reportDate: d, activityCode: 'FOREX', currency: 'USD', amount: betrag, fxRateToBase: kurs, ...o });
 const cash = (typ, d, eur, id, o = {}) => el('CashTransaction', { levelOfDetail: 'SUMMARY', type: typ, symbol: 'A', settleDate: d, reportDate: d, amount: eur, fxRateToBase: 1, currency: 'USD', issuerCountryCode: 'US', actionID: id, description: '', ...o });
-const datei = (j, { trades = [], aktionen = [], zeilen = [], bar = [], offen = {}, usd = 0, bis = '1231' } = {}) => leseDatei(`<FlexQueryResponse><FlexStatements><FlexStatement accountId="U0" fromDate="${j}0101" toDate="${j}${bis}"><Trades>${trades.join('')}</Trades><CorporateActions>${aktionen.join('')}</CorporateActions><StmtFunds>${zeilen.join('')}</StmtFunds><CashTransactions>${bar.join('')}</CashTransactions><OpenPositions>${Object.entries(offen).map(([k, q]) => el('OpenPosition', { levelOfDetail: 'SUMMARY', assetCategory: +k >= 70 ? 'OPT' : 'STK', conid: k, symbol: 'S' + k, position: q })).join('')}</OpenPositions><CashReport>${el('CashReportCurrency', { currency: 'USD', endingCash: usd })}</CashReport></FlexStatement></FlexStatements></FlexQueryResponse>`);
+const datei = (j, { trades = [], aktionen = [], zeilen = [], bar = [], offen = {}, usd = 0, bis = '1231' } = {}) => leseDatei(`<FlexQueryResponse><FlexStatements><FlexStatement accountId="U0" fromDate="${j}0101" toDate="${j}${bis}"><Trades>${trades.join('')}</Trades><CorporateActions>${aktionen.join('')}</CorporateActions><StmtFunds>${zeilen.join('')}</StmtFunds><CashTransactions>${bar.join('')}</CashTransactions><OpenPositions>${Object.entries(offen).map(([k, q]) => el('OpenPosition', { levelOfDetail: 'SUMMARY', assetCategory: k === '75' || k === '76' ? 'WAR' : +k >= 70 ? 'OPT' : 'STK', conid: k, symbol: 'S' + k, position: q })).join('')}</OpenPositions><CashReport>${el('CashReportCurrency', { currency: 'USD', endingCash: usd })}</CashReport></FlexStatement></FlexStatements></FlexQueryResponse>`);
 const opt = { assetCategory: 'OPT', symbol: 'X P100', conid: 77, underlyingSymbol: 'X', expiry: '20250620', putCall: 'P', strike: 100 };
 const lots = m => m.aktien.bestand.map(b => [b.name, b.datum, b.m, b.kosten]);
 
@@ -89,4 +89,31 @@ test('Ausbuchung: Kosten werden genannt und gemeldet, zugeteilte Rechte nicht', 
 test('Gekaufte Optionsscheine stehen nur unter Optionen', () => {
   const m = erstelleModell([datei(2024, { trades: [trade('20240301', 10, -400, { assetCategory: 'WAR', symbol: 'W', conid: 75 })], offen: { 75: 10 } })], 2024);
   assert.equal(m.aktien.bestand.length, 0); assert.equal(m.optionen.long.length, 1); assert.deepEqual(m.warnungen, []);
+});
+
+// ── Fälle aus dem Review zu 387b414: ältere Kapitalmaßnahme, Papier im Prüfjahr noch betroffen ──
+const schein = { assetCategory: 'WAR', symbol: 'W', conid: 75 }, unklare = m => m.warnungen.filter(w => /nicht eingeordnet/.test(w)).length;
+const vorjahr = () => datei(2024, { trades: [trade('20240301', 10, -400, schein)], aktionen: [-10, 10, 5].map(q => ca('20240401', 'XX', 75, 'W', q, 'u', { assetCategory: 'WAR' })), offen: { 75: 15 } });
+const verkauf = () => datei(2025, { trades: [trade('20250301', -15, 600, schein)] });
+test('Alte Warnung zu Optionsscheinen bleibt bei Bestand und Verkauf, entfällt danach', () => {
+  assert.equal(unklare(erstelleModell([vorjahr(), datei(2025, { offen: { 75: 15 } })], 2025)), 1);
+  assert.equal(unklare(erstelleModell([vorjahr(), verkauf()], 2025)), 1);
+  assert.equal(unklare(erstelleModell([vorjahr(), verkauf(), datei(2026)], 2026)), 0);
+});
+test('Alte Warnung bleibt, wenn der Broker das Papier noch führt, die Rechnung aber nicht', () => {
+  const a = datei(2024, { trades: [trade('20240301', 10, -400, schein)], aktionen: [ca('20240401', 'XX', 75, 'W', -10, 'u', { assetCategory: 'WAR' })], offen: { 75: 10 } });
+  assert.equal(unklare(erstelleModell([a, datei(2025, { offen: { 75: 10 } })], 2025)), 1);
+});
+test('Alte Warnung folgt dem Papier durch spätere Umtausche', () => {
+  const a = datei(2023, { trades: [trade('20230105', 10, -100)], aktionen: [ca('20230401', 'XX', 1, 'A', -10, 'u'), ca('20230401', 'XX', 2, 'B', 5, 'u'), ca('20230401', 'XX', 3, 'D', 5, 'u')], offen: { 2: 5, 3: 5 } });
+  const b = datei(2024, { trades: [trade('20240105', -5, 50, { conid: 3, symbol: 'D' })], aktionen: [ca('20240401', 'TC', 2, 'B', -5, 'v'), ca('20240401', 'TC', 4, 'C', 5, 'v')], offen: { 4: 5 } });
+  assert.equal(unklare(erstelleModell([a, b, datei(2025, { offen: { 4: 5 } })], 2025)), 1);
+  const c = datei(2025, { trades: [trade('20250105', -5, 50, { conid: 4, symbol: 'C' })] });
+  assert.equal(unklare(erstelleModell([a, b, c], 2025)), 1); assert.equal(unklare(erstelleModell([a, b, c, datei(2026)], 2026)), 0);
+});
+test('Verkauf zugeteilter Optionsscheine wird gemeldet, Verkauf gekaufter nicht', () => {
+  const a = datei(2024, { aktionen: [ca('20240401', 'SO', 75, 'W', 10, 'a', { assetCategory: 'WAR' })], offen: { 75: 10 } }), n = m => m.warnungen.filter(w => /aus einer Kapitalmaßnahme/.test(w)).length;
+  assert.equal(n(erstelleModell([a, datei(2025, { trades: [trade('20250301', -10, 600, schein)] })], 2025)), 1);
+  const k = erstelleModell([datei(2024, { trades: [trade('20240301', 10, -400, schein), trade('20240501', -10, 600, schein)] })], 2024);
+  assert.deepEqual(k.warnungen, []); assert.equal(k.s.gekauft, 200);
 });

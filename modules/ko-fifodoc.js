@@ -95,14 +95,14 @@ export function rechneAktien(dateien, jahr, stichtag) {
       if (rest > EPS) lots[k].push({ datum, m: rest, kosten: preis * rest, art });
     } else {
       const [raus, fehlt] = nimm(k, -q);
-      for (const x of raus) verkaeufe.push({ k, name: name[k], anschaffung: x.datum, verkauf: datum, m: x.m, kosten: x.kosten, erloes: preis * x.m, art: s.notiz.includes('A') ? 'Andienung' : 'Verkauf', jahr: datum.slice(0, 4) });
+      for (const x of raus) verkaeufe.push({ k, name: name[k], anschaffung: x.datum, verkauf: datum, m: x.m, kosten: x.kosten, erloes: preis * x.m, art: s.notiz.includes('A') ? 'Andienung' : 'Verkauf', aus: x.art, jahr: datum.slice(0, 4) });
       if (fehlt > EPS) lots[k].push({ datum, m: -fehlt, preis, kosten: null, art: 'Leerverkauf' });
     }
   }
   function massnahme(g) {
     for (const c of g) { name[c.k] ||= c.name; lots[c.k] ||= []; kat[c.k] = c.cat; }
     const ab = g.filter(c => c.q < 0), zu = g.filter(c => c.q > 0), d = de(g[0].gebucht), zahlung = -summe(g, c => c.eur);   // > 0: zugezahlt
-    const eintrag = t => ({ datum: g[0].gebucht, text: t, k: g.map(c => c.k) }), merke = t => hinweise.push(eintrag(t)), klaeren = t => unklar.push(eintrag(t));
+    const eintrag = t => ({ id: g[0].id, text: t }), merke = t => hinweise.push(eintrag(t)), klaeren = t => unklar.push(eintrag(t));
     if (ab.length === 1 && zu.length === 1) {
       const [raus, fehlt] = nimm(ab[0].k, -ab[0].q), f = zu[0].q / -ab[0].q, bezug = zu[0].cat === 'STK' && zahlung > .005;
       if (fehlt > EPS) raus.push({ datum: '', m: fehlt, kosten: null, art: 'unbekannt' });
@@ -130,15 +130,25 @@ export function rechneAktien(dateien, jahr, stichtag) {
     } else {
       for (const c of ab) nimm(c.k, -c.q);
       for (const c of zu) lots[c.k].push({ datum: g[0].gebucht, m: c.q, kosten: null, art: `Kapitalmaßnahme ${c.typ}` });
-      klaeren(`${g.map(c => c.name).join(', ')}: Kapitalmaßnahme vom ${d} (${g[0].typ}) ist nicht eingeordnet, Kosten unbekannt.`);
+      klaeren(`${[...new Set(g.map(c => c.name))].join(', ')}: Kapitalmaßnahme vom ${d} (${g[0].typ}) ist nicht eingeordnet, Kosten unbekannt.`);
     }
   }
   const bestand = Object.keys(lots).flatMap(k => lots[k].filter(x => Math.abs(x.m) > EPS && (kat[k] === 'STK' || !['Kauf', 'Leerverkauf'].includes(x.art))).map(x => ({ k, name: name[k], ...x })))   // gehandelte Optionsscheine stehen in Abschnitt 2
     .sort((a, b) => a.name.localeCompare(b.name) || a.datum.localeCompare(b.datum));
-  // Hinweise nur, wenn sie das Jahr, den Bestand oder einen Verkauf des Jahres betreffen
-  const verkauft = verkaeufe.filter(v => v.jahr === jahr && kat[v.k] === 'STK'), da = new Set([...bestand, ...verkauft].map(b => b.k));
-  const passend = l => l.filter(h => h.datum.startsWith(jahr) || h.k.some(k => da.has(k))).map(h => h.text);
-  return { bestand, verkaeufe: verkauft, hinweise: passend(hinweise), unklar: passend(unklar), name };
+  // Hinweise und Warnungen gelten für jedes Papier, das im Jahr gehalten, gehandelt oder verändert wurde (gleich welcher Kategorie),
+  // und für seine Vorgänger: Rückwärts durch die Maßnahmen zählt jedes Papier mit, aus dem ein betroffenes entstanden ist.
+  const da = new Set([...Object.keys(lots).filter(k => lots[k].some(x => Math.abs(x.m) > EPS)),
+    ...dateien.flatMap(d => d.trades).filter(t => t.datum.startsWith(jahr)).map(t => t.k),
+    ...dateien.filter(d => d.bis.startsWith(jahr)).flatMap(d => d.offen || []).filter(p => Math.abs(p.q) > EPS).map(p => p.k)]);
+  const betroffen = new Set();
+  for (const { gruppe: g } of strom.filter(s => s.gruppe).reverse()) if (g[0].gebucht.startsWith(jahr) || g.some(c => da.has(c.k))) {
+    betroffen.add(g[0].id); for (const c of g) if (c.q < 0) da.add(c.k);
+  }
+  const verkauft = verkaeufe.filter(v => v.jahr === jahr && kat[v.k] === 'STK'), passend = l => l.filter(h => betroffen.has(h.id)).map(h => h.text);
+  // Abschnitt 2 kennt nur Käufe und Verkäufe, keine Kapitalmaßnahmen
+  const scheine = new Set(verkaeufe.filter(v => v.jahr === jahr && kat[v.k] === 'WAR' && v.aus && v.aus !== 'Kauf').map(v => v.name));
+  const zuordnung = [...scheine].map(n => `${n}: Verkaufte Optionsscheine stammen aus einer Kapitalmaßnahme. Der Verkauf steht unter den Stillhalterprämien und gehört dort nicht hin. Zuordnung und Anschaffungskosten prüfen.`);
+  return { bestand, verkaeufe: verkauft, hinweise: passend(hinweise), unklar: [...passend(unklar), ...zuordnung], name };
 }
 
 /** Stillhaltergeschäfte und gekaufte Optionen einander zuordnen (FIFO je Kontrakt). */

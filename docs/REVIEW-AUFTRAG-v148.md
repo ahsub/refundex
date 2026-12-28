@@ -43,3 +43,18 @@ Als Fehler nur melden, was mit Daten aus einem echten IBKR-Export ohne Warnung z
 cd engine && pytest tests/                                       # 173 bestanden, 30 übersprungen
 cd .. && node --test tests/test_kap.mjs tests/test_fifodoc.mjs   # 76 bestanden
 ```
+
+---
+
+# Antwort auf den Prüfbericht zu 387b414 (jetzt v150)
+
+| Punkt | Ergebnis | Umsetzung |
+|---|---|---|
+| Punkt 4: Warnung zu älteren Maßnahmen bei `WAR` | bestätigt | Betroffen ist jedes Papier gleich welcher Kategorie, das am Stichtag errechnet oder laut Broker im Bestand ist, im Jahr gehandelt oder durch eine Maßnahme verändert wurde. |
+| Eigener Fund: Kette von Maßnahmen | behoben | A → B unklar, später B → C: Die Warnung hing nur an A und B und fiel bei Bestand C weg, auch bei Aktien. Jetzt werden die Vorgänger rückwärts mitgenommen. Hinweise folgen derselben Regel. |
+| Eigener Fund: Verkauf zugeteilter Optionsscheine | Warnung ergänzt | Abschnitt 2 und die Anlage KAP kennen nur Käufe und Verkäufe. Der Verkauf eines zugeteilten oder umgetauschten Optionsscheins steht dort als Stillhalterprämie. Es gab bereits allgemeine Warnungen, jetzt nennt die Dokumentation die Ursache. Die Rechnung selbst ist unverändert (offener Punkt). |
+
+```bash
+node --test tests/test_kap.mjs tests/test_fifodoc.mjs   # 80 bestanden
+cd engine && pytest tests/                                       # 173 bestanden, 30 übersprungen
+```
