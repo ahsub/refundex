@@ -14,6 +14,31 @@ from collections import defaultdict, deque
 EPS = 1e-6
 
 
+def uhrzeit(d):
+    """HHMMSS aus „2026-07-20;10:09:08“ oder „20260720;100908“, sonst leer"""
+    return ''.join(c for c in (d or '') if c.isdigit())[8:14]
+
+
+def ordnung(datum, zeit, tid):
+    """Eine Reihenfolge für Engine und Browser: Tag, Uhrzeit, transactionID als Zahl.
+    Danach bleibt die Reihenfolge der Datei. tradeID zählt nicht (nicht zeitlich geordnet)."""
+    return (datum, uhrzeit(zeit), int(tid) if (tid or '').isdigit() else 0)
+
+
+def unklare_reihenfolge(trades, jahr):
+    """Kauf und Verkauf desselben Kontrakts, deren Reihenfolge die Datei nicht hergibt.
+    Davon hängt ab, ob eine gekaufte Option oder ein Stillhaltergeschäft vorliegt."""
+    gruppen = defaultdict(list); aus = {}
+    for t in trades:
+        if t['datum'][:4] == str(jahr) and abs(t['q']) > EPS: gruppen[t['k'], t['datum']].append(t)
+    for (k, _), g in gruppen.items():
+        for a in (t for t in g if t['q'] > 0):
+            for b in (t for t in g if t['q'] < 0):
+                za, zb = uhrzeit(a.get('zeit')), uhrzeit(b.get('zeit')); ia, ib = a.get('tid') or '', b.get('tid') or ''
+                if bool(za) != bool(zb) or (za == zb and (not ia.isdigit() or not ib.isdigit() or int(ia) == int(ib))): aus[k] = a['name']
+    return list(aus.values())
+
+
 def rechne(trades, jahr, start=None):
     """
     trades: sortierte Liste {k, name, datum (JJJJMMTT), q (+Kauf/−Verkauf), eur (netto), notiz}

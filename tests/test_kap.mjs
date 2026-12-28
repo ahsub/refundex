@@ -3,7 +3,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { berechneAnrechenbareQst as qst, vereinigeQstBuchungen, pruefeOptionsbestand as bestand, rechneOptionen, pruefeAktienbestand, QST_HOECHSTSATZ, QST_OHNE_DBA, parseFlexFile } from '../modules/ko-flex.js';
+import { DOMParser } from './mini-dom.mjs';
+import { berechneAnrechenbareQst as qst, vereinigeQstBuchungen, pruefeOptionsbestand as bestand, rechneOptionen, pruefeAktienbestand, optionenAusDateien, QST_HOECHSTSATZ, QST_OHNE_DBA, parseFlexFile } from '../modules/ko-flex.js';
 
 const html = readFileSync(new URL('../kap.html', import.meta.url), 'utf8');
 const fn = name => html.match(new RegExp(`^function ${name}\\([\\s\\S]*?^}`, 'm'))[0];
@@ -111,3 +112,11 @@ test('Aktienverkauf: fehlende Käufe werden gemeldet', () => {
   assert.equal(pruefeAktienbestand(d(true, 10), 2025).length, 1);
   assert.equal(pruefeAktienbestand(d(true, null), 2025).length, 1);
 });
+// Vollständiger Weg: XML lesen, sortieren, rechnen, melden. Dieselben Dateien prüft engine/tests/test_xml_faelle.py.
+globalThis.DOMParser ??= DOMParser;
+for (const f of JSON.parse(readFileSync(new URL('./xml_faelle.json', import.meta.url), 'utf8')))
+  test('XML: ' + f.name, () => {
+    const d = f.dateien.map(x => parseFlexFile(x).optBestand), o = optionenAusDateien(d, 2025);
+    assert.equal([...bestand(d, 2025), ...pruefeAktienbestand(d, 2025)].length > 0, f.meldung);
+    if (f.soll) [o.praemien, o.glattstellung, o.gewinn, o.verlust].forEach((x, i) => assert.ok(Math.abs(x - f.soll[i]) < 1e-9, `${x} statt ${f.soll[i]}`));
+  });

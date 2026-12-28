@@ -15,7 +15,7 @@ from quellensteuer import lies_buchungen, anrechenbar
 from fifo_fx import fx_fifo_from_lines
 from kapmassnm import compute_kapmassnm
 from aktien_fifo import compute_aktien_fifo
-from optionen import rechne as rechne_optionen
+from optionen import rechne as rechne_optionen, ordnung, unklare_reihenfolge
 from verlusttoepfe import KapitaleinkunfteInput, berechne_verlusttoepfe, lade_verlustvortrag
 
 PFLICHT = {'Trade': ['tradeDate','buySell','quantity','netCash','fxRateToBase','assetCategory','symbol','currency','transactionID'],
@@ -56,7 +56,8 @@ def berechne(jahr, pfade, personen=1, vortrag=None):
                 if n and f not in fehlt: fehler.append(f'{p}: {tag}, Feld {f} fehlt in {n} Datensätzen')
         for t in root.findall('.//Trade'):
             if t.get('levelOfDetail','EXECUTION') in ('EXECUTION',''):
-                trades[t.get('transactionID') or t.get('tradeID') or id(t)] = t
+                # tradeID allein ist kein sicherer Schlüssel: nur gleich, wenn der ganze Trade gleich ist
+                trades[t.get('transactionID') or (tuple(t.get(f) for f in ('tradeID','tradeDate','dateTime','symbol','quantity','netCash')) if t.get('tradeID') else id(t))] = t
         if root.find('.//CorporateActions') is None: fehler.append(f'{p}: Abschnitt CorporateActions fehlt')
         lines += root.findall('.//StatementOfFundsLine')
     # Überlappende Exporte würden Dividenden, Zinsen und Währungen doppelt zählen
@@ -84,7 +85,7 @@ def berechne(jahr, pfade, personen=1, vortrag=None):
     for p in schluss:
         if p.get('assetCategory') in TERMIN and p.get('levelOfDetail','SUMMARY') != 'LOT': pos[key(p)] = num(p,'position')
     geordnet = sorted((t for t in trades.values() if t.get('assetCategory') in TERMIN),
-                      key=lambda t: (t.get('tradeDate',''), t.get('dateTime',''), t.get('transactionID','')))
+                      key=lambda t: ordnung(t.get('tradeDate','').replace('-',''), t.get('dateTime',''), t.get('transactionID','')))
     menge = lambda t: abs(num(t,'quantity')) * (1 if t.get('buySell','').startswith('BUY') else -1)
     start_pos = dict(pos) if belegt else None
     if not belegt:
@@ -118,8 +119,10 @@ def berechne(jahr, pfade, personen=1, vortrag=None):
             if abs(pos[s] - ende[s]) > 1e-6: fehler.append(f'{name[s]}: Bestand am Jahresende errechnet {pos[s]:g}, laut Broker {ende[s]:g}. Anfangsbestand oder Trades unvollständig')
     elif gehandelt or anfang:
         fehler.append(f'Optionsbestand nicht belegbar: Abschnitt OpenPositions fehlt in der Datei für {jahr}')
-    opt = rechne_optionen([dict(k=key(t), name=t.get('symbol'), datum=tag(t.get('tradeDate')), q=menge(t),
-                                eur=num(t,'netCash') * num(t,'fxRateToBase'), notiz=t.get('notes','')) for t in geordnet], jahr, start_pos)
+    tlist = [dict(zeit=t.get('dateTime',''), tid=t.get('transactionID',''), k=key(t), name=t.get('symbol'), datum=tag(t.get('tradeDate')), q=menge(t),
+                                eur=num(t,'netCash') * num(t,'fxRateToBase'), notiz=t.get('notes','')) for t in geordnet]
+    opt = rechne_optionen(tlist, jahr, start_pos)
+    for n in unklare_reihenfolge(tlist, jahr): fehler.append(f'{n}: Kauf und Verkauf zur selben Zeit, Reihenfolge nicht feststellbar. Einzelprüfung nötig')
     ein, aus = opt['praemien'], opt['glattstellung']; fehler += opt['fehler']
     for x in opt['einzeln']: hinweise.append(f'Gekaufte Option {x["name"]}, {x["art"]} {x["datum"]}: Erlös {x["erloes"]:.2f}, Kaufpreis {x["kosten"]:.2f}, Ergebnis {x["ergebnis"]:.2f} EUR')
     bar = sum(num(t,'netCash') * num(t,'fxRateToBase') for t in geordnet if t.get('tradeDate','').startswith(jahr))

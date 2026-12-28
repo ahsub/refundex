@@ -931,10 +931,35 @@ export function rechneOptionen(trades, jahr, start = null) {
   return e;
 }
 
+const uhrzeit = d => String(d || '').replace(/\D/g, '').slice(8, 14);
+const tidZahl = t => /^\d+$/.test(t.tid || '') ? BigInt(t.tid) : 0n;
+// Eine Reihenfolge für Browser und Engine (ordnung() in engine/optionen.py): Tag, Uhrzeit,
+// transactionID als Zahl, danach Reihenfolge der Datei. tradeID dient nur der Dublettenprüfung.
+const vergleiche = (a, b) => {
+  const x = a.datum + '|' + uhrzeit(a.zeit), y = b.datum + '|' + uhrzeit(b.zeit), i = tidZahl(a), k = tidZahl(b);
+  return x < y ? -1 : x > y ? 1 : i < k ? -1 : i > k ? 1 : 0;
+};
 function alleTrades(dateien, feld) {
   const alle = new Map();
-  for (const d of dateien) for (const t of d[feld] || []) alle.set(t.id || JSON.stringify(t), t);
-  return [...alle.values()].sort((a, b) => (a.datum + (a.zeit || '')).localeCompare(b.datum + (b.zeit || '')) || String(a.id || '').localeCompare(String(b.id || '')));
+  for (const d of dateien) {
+    const n = {};   // ohne Nummer: gleiche Trades in einer Datei bleiben getrennt
+    for (const t of d[feld] || []) {
+      let s = t.id; if (!s) { s = JSON.stringify(t); n[s] = (n[s] || 0) + 1; s += '#' + n[s]; }
+      if (!alle.has(s)) alle.set(s, t);
+    }
+  }
+  return [...alle.values()].sort(vergleiche);
+}
+
+/** Kauf und Verkauf desselben Kontrakts, deren Reihenfolge die Datei nicht hergibt. */
+export function unklareReihenfolge(trades, jahr) {
+  const gruppen = {}, aus = {}, zahl = t => /^\d+$/.test(t.tid || '');
+  for (const t of trades) if (t.datum.startsWith(String(jahr)) && Math.abs(t.q) > 1e-6) (gruppen[t.k + '|' + t.datum] ||= []).push(t);
+  for (const g of Object.values(gruppen)) for (const a of g) if (a.q > 0) for (const b of g) if (b.q < 0) {
+    const za = uhrzeit(a.zeit), zb = uhrzeit(b.zeit);
+    if (!za !== !zb || (za === zb && (!zahl(a) || !zahl(b) || tidZahl(a) === tidZahl(b)))) aus[a.k] = a.name;
+  }
+  return Object.values(aus);
 }
 
 /** Optionsergebnis über alle geladenen Dateien, Anfangsbestand laut Vorjahresdatei. */
@@ -991,6 +1016,7 @@ export function pruefeOptionsbestand(dateien, jahr) {
       if (!unklar.has(k) && Math.abs((pos[k] || 0) - (ende[k] || 0)) > 1e-6) meldung.add(`${name[k]}: Bestand am Jahresende errechnet ${pos[k]}, laut Broker ${ende[k] || 0}.`);
   } else meldung.add(`Optionsbestand nicht belegbar: In der Datei für ${jahr} fehlt der Abschnitt OpenPositions.`);
   for (const f of optionenAusDateien(dateien, jahr).fehler) meldung.add(f);
+  for (const n of unklareReihenfolge(trades, jahr)) meldung.add(`${n}: Kauf und Verkauf zur selben Zeit, Reihenfolge nicht feststellbar. Bitte einzeln prüfen.`);
   return [...meldung];
 }
 
@@ -1181,7 +1207,8 @@ export function parseActivityXML(xmlText) {
   const conids = Object.fromEntries([...alleT, ...posEls].map(e => [e.getAttribute('symbol'), k(e)]));
   const vorEls = [...doc.querySelectorAll('PriorPeriodPosition')], vorAb = vorEls.map(e => e.getAttribute('date')).sort()[0];
   const roh = e => ({
-    id: e.getAttribute('transactionID') || e.getAttribute('tradeID') || '', k: k(e), name: e.getAttribute('symbol'),
+    // tradeID allein ist kein sicherer Schlüssel: nur gleich, wenn der ganze Trade gleich ist
+    id: e.getAttribute('transactionID') || (e.getAttribute('tradeID') ? ['tradeID', 'tradeDate', 'dateTime', 'symbol', 'quantity', 'netCash'].map(a => e.getAttribute(a)).join('|') : ''), tid: e.getAttribute('transactionID') || '', k: k(e), name: e.getAttribute('symbol'),
     q: Math.abs(z(e, 'quantity')) * ((e.getAttribute('buySell') || '').startsWith('BUY') ? 1 : -1),
     eur: z(e, 'netCash') * z(e, 'fxRateToBase'), notiz: e.getAttribute('notes') || '',
     datum: (e.getAttribute('tradeDate') || '').replace(/-/g, ''), zeit: e.getAttribute('dateTime') || '' });

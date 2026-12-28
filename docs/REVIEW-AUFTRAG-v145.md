@@ -25,3 +25,20 @@ cd .. && node --test tests/test_kap.mjs   # 45 bestanden
 
 ## Ergebnis
 Als Fehler nur melden, was mit konkreten Eingabedaten ohne Meldung zu falschen Zahlen führt. Testlücken und Vorschläge getrennt. Am Ende: Freigabe ja oder nein.
+
+---
+
+# Antwort auf den Prüfbericht zu 3dab810 (jetzt v146)
+
+| Punkt | Ergebnis | Umsetzung |
+|---|---|---|
+| Frage 3, Sortierung | bestätigt | Eine Regel für beide Seiten: Handelstag, Uhrzeit, `transactionID` als Zahl, danach Reihenfolge der Datei. `tradeID` zählt nicht mehr. Lässt sich die Reihenfolge von Kauf und Verkauf desselben Kontrakts nicht feststellen (gleiche Zeit ohne `transactionID`, oder Uhrzeit fehlt bei einem von beiden), melden beide Seiten das. Das Beispiel aus dem Bericht ergibt jetzt in beiden eine Meldung. |
+| Testlücke 1 bis 3 | umgesetzt | `tests/xml_faelle.json`: 10 vollständige XML-Fälle, geprüft in `engine/tests/test_xml_faelle.py` und `tests/test_kap.mjs` (Parser, Sortierung, Rechnung, Meldung). |
+| zusätzlich gefunden | behoben | Ohne `transactionID` galt eine gleiche `tradeID` als Dublette, auch bei verschiedenen Trades. Ein Trade konnte dadurch ohne Meldung fehlen. Jetzt muss der ganze Trade übereinstimmen. |
+
+Zusätzlich lokal verglichen: 19.000 zufällig erzeugte Depots (gleiche Uhrzeiten, fehlende Nummern, falsche Anfangsbestände, Verfall, Ausübung). Engine und App stimmen bei Zahlen und Meldungen in allen Fällen überein.
+
+```bash
+cd engine && pytest tests/                # 165 bestanden, 30 übersprungen
+cd .. && node --test tests/test_kap.mjs   # 55 bestanden
+```
