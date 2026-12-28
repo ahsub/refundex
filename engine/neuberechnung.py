@@ -9,6 +9,7 @@ gegen Statement of Funds. Gekaufte Optionen: FIFO, siehe optionen.py.
 Verlustvorträge ändern die Formularzeilen nicht, nur die interne Verrechnung.
 Bei FEHLER sind die Zahlen nicht verwendbar.
 """
+from eingabe import lies, EingabeFehler
 import argparse, json, sys, xml.etree.ElementTree as ET
 from collections import defaultdict
 from quellensteuer import lies_buchungen, anrechenbar
@@ -35,7 +36,8 @@ def stufe(lines, name):
 def berechne(jahr, pfade, personen=1, vortrag=None):
     jahr = str(jahr); fehler = []; hinweise = []; trades = {}; lines = []; konten = set(); jahre = set(); roots = []
     for p in pfade:
-        root = ET.parse(p).getroot(); roots.append(root); st = root.findall('.//FlexStatement')
+        root = lies(p)   # EingabeFehler: Datei nicht unterstützt, kein Teilergebnis
+        roots.append(root); st = root.findall('.//FlexStatement')
         if not st: fehler.append(f'{p}: keine Flex-Query-XML'); continue
         for s in st:
             konten.add(s.get('accountId')); a, b = s.get('fromDate',''), s.get('toDate','')
@@ -60,10 +62,6 @@ def berechne(jahr, pfade, personen=1, vortrag=None):
                 n = t.get('transactionID') or id(t)
                 if n in trades and trades[n].attrib != t.attrib: fehler.append(f'transactionID {n} steht bei verschiedenen Trades'); n = id(t)
                 trades[n] = t
-        bar = root.findall('.//CashTransaction')
-        if bar and not any(c.get('levelOfDetail', 'SUMMARY') == 'SUMMARY' for c in bar): fehler.append(f'{p}: Cash Transactions ohne Ebene „Summary“, Dividenden und Quellensteuer würden fehlen')
-        fremd = {e.get('currency') for e in root.iter('AccountInformation')} | {l.get('currency') for l in root.iter('StatementOfFundsLine') if l.get('levelOfDetail') == 'BaseCurrency'}
-        if fremd - {None, '', 'EUR'}: fehler.append(f'{p}: Basiswährung ist nicht EUR')
         if root.find('.//CorporateActions') is None: fehler.append(f'{p}: Abschnitt CorporateActions fehlt')
         lines += root.findall('.//StatementOfFundsLine')
     # Überlappende Exporte würden Dividenden, Zinsen und Währungen doppelt zählen
@@ -197,7 +195,8 @@ if __name__ == '__main__':
     a = ap.parse_args()
     if a.vortrag:   # fehlender Vortrag darf nicht still als 0 gelten
         if str(int(a.jahr)-1) not in json.load(open(a.vortrag)): sys.exit(f'{a.vortrag}: kein Eintrag für {int(a.jahr)-1}')
-    inp, e, fehler, hinweise = berechne(a.jahr, a.dateien, a.personen, lade_verlustvortrag(a.vortrag, int(a.jahr)) if a.vortrag else None)
+    try: inp, e, fehler, hinweise = berechne(a.jahr, a.dateien, a.personen, lade_verlustvortrag(a.vortrag, int(a.jahr)) if a.vortrag else None)
+    except EingabeFehler as x: sys.exit(f'FEHLER: {x}')
     for k, v in vars(inp).items():
         if v and k != 'steuerjahr': print(f'{k:24}{v:14.2f}')
     print(f'\n{"":10}{"gesamt":>14}{"je Person":>14}')

@@ -1068,8 +1068,16 @@ export function pruefeOptionsbestand(dateien, jahr) {
 //
 // Output-Schema: identisch zu parseActivityFlexCSV() für nahtlose Integration.
 
-const FLEX_DATUM = ['fromDate', 'toDate', 'tradeDate', 'dateTime', 'reportDate', 'settleDate', 'date', 'expiry', 'settleDateTarget', 'exDate', 'openDateTime', 'orderTime'];
+const FLEX_DATUM = ['fromDate', 'toDate', 'tradeDate', 'dateTime', 'reportDate', 'settleDate', 'date', 'expiry'];
 const FLEX_MIT_DATUM = ['FlexStatement', 'Trade', 'OptionEAE', 'CashTransaction', 'CorporateAction', 'StatementOfFundsLine', 'OpenPosition', 'PriorPeriodPosition', 'ConversionRate'];
+
+/** Einheitliche Schreibweise oder null, wenn Format, Kalenderdatum oder Uhrzeit nicht stimmen (auch bei Zeitzonen). Gleiche Regeln: engine/eingabe.py */
+export function flexDatum(v) {
+  const t = /^(\d{4})(-?)(\d\d)\2(\d\d)(?:[;, T]?(\d\d)(:?)(\d\d)\6(\d\d))?$/.exec(v); if (!t) return null;
+  const [, j, , m, d, h, , min, s] = t, tag = new Date(Date.UTC(+j, +m - 1, +d));
+  if (+j < 1000 || tag.getUTCMonth() !== +m - 1 || tag.getUTCDate() !== +d || h && (h > '23' || min > '59' || s > '59')) return null;
+  return `${j}-${m}-${d}` + (h ? `;${h}:${min}:${s}` : '');
+}
 
 /**
  * Flex-Query-XML lesen und vereinheitlichen. Alle Auswertungen (Anlage KAP, FIFO-Dokumentation) arbeiten mit dem Ergebnis.
@@ -1090,14 +1098,18 @@ export function leseFlexXML(xmlText) {
   // Datumsangaben
   for (const tag of FLEX_MIT_DATUM) for (const e of alle(tag)) for (const n of FLEX_DATUM) {
     const v = (e.getAttribute(n) || '').trim(); if (!/\d/.test(v)) continue;
-    const t = /^(\d{4})-?(\d\d)-?(\d\d)(?:[;, T]?(\d\d):?(\d\d):?(\d\d).*)?$/.exec(v);
-    if (!t || t[2] < '01' || t[2] > '12' || t[3] < '01' || t[3] > '31') return ende(`Das Datumsformat wird nicht erkannt (${tag}, ${n}: „${v}“). Bitte in der Flex Query yyyy-MM-dd und HH:mm:ss einstellen und die Datei neu abrufen.`);
-    const neu = `${t[1]}-${t[2]}-${t[3]}` + (t[4] ? `;${t[4]}:${t[5]}:${t[6]}` : ''); if (neu !== v) e.setAttribute(n, neu);
+    const neu = flexDatum(v);
+    if (!neu) return ende(`Das Datumsformat wird nicht erkannt (${tag}, ${n}: „${v}“). Bitte in der Flex Query yyyy-MM-dd und HH:mm:ss einstellen und die Datei neu abrufen.`);
+    if (neu !== e.getAttribute(n)) e.setAttribute(n, neu);
   }
 
   // Konto und Basiswährung
   if (new Set(auszuege.map(s => s.getAttribute('accountId'))).size > 1) return ende('Die Datei enthält mehrere Konten. Bitte für jedes Konto eine eigene Datei abrufen und einzeln auswerten.');
-  const basis = [...alle('AccountInformation').map(e => e.getAttribute('currency')), ...alle('StatementOfFundsLine').filter(e => e.getAttribute('levelOfDetail') === 'BaseCurrency').map(e => e.getAttribute('currency'))].find(c => c && c !== 'EUR');
+  const waehrungen = [...alle('AccountInformation').map(e => e.getAttribute('currency')), ...alle('StatementOfFundsLine').filter(e => e.getAttribute('levelOfDetail') === 'BaseCurrency').map(e => e.getAttribute('currency'))].filter(Boolean);
+  // Ein Kurs ungleich 1 für EUR verrät eine fremde Basiswährung auch ohne diese Angaben
+  const euroKurs = ['Trade', 'CashTransaction', 'CorporateAction', 'StatementOfFundsLine'].flatMap(alle).some(e => e.getAttribute('currency') === 'EUR' && ![0, 1].includes(parseFloat(e.getAttribute('fxRateToBase') || '0')) && ['amount', 'netCash', 'proceeds'].some(n => parseFloat(e.getAttribute(n) || '0')));
+  const basis = waehrungen.find(c => c !== 'EUR') || (euroKurs ? 'nicht EUR' : '');
+  if (!waehrungen.length && !basis) hinweise.push('Die Basiswährung des Kontos ist aus der Datei nicht erkennbar. Die Werte stimmen nur bei Basiswährung EUR. Bitte den Abschnitt „Account Information“ oder im „Statement of Funds“ die Ebene der Basiswährung einschalten.');
   if (basis) return ende(`Die Basiswährung des Kontos ist ${basis}. Refundex rechnet nur mit Konten in EUR, alle Beträge wären falsch.`);
 
   // Tagesauszüge: Bewegungen aus allen Tagen, Bestände nur vom letzten Tag
@@ -1116,6 +1128,9 @@ export function leseFlexXML(xmlText) {
   for (const [k, name] of [['Trades', 'Trades'], ['CashTransactions', 'Cash Transactions'], ['CorporateActions', 'Corporate Actions'], ['StmtFunds', 'Statement of Funds']])
     if (!doc.querySelector(k)) hinweise.push(`Der Abschnitt „${name}“ fehlt in der Flex Query. Die Werte sind unvollständig.`);
   if (!doc.querySelector('Trades > Trade') && ['Order', 'SymbolSummary', 'Lot', 'AssetSummary'].some(k => doc.querySelector('Trades > ' + k))) hinweise.push('Im Abschnitt „Trades“ fehlt die Ebene „Execution“. Käufe und Verkäufe sind nicht enthalten.');
+
+  const ohneDatum = alle('Trades > Trade').filter(e => !flexDatum(e.getAttribute('tradeDate') || '')).length;
+  if (ohneDatum) hinweise.push(`${ohneDatum} Trades haben kein Handelsdatum und fehlen in der Rechnung.`);
 
   const bar = alle('CashTransactions > CashTransaction');
   if (bar.length && !bar.some(e => e.getAttribute('levelOfDetail') === 'SUMMARY')) {

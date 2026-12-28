@@ -28,6 +28,7 @@ Marktwert-Hierarchie (wie BubbleTax):
   3. 0,00 EUR Fallback (konservativ, keine Sachausschüttung)
 """
 
+from eingabe import lies
 from dataclasses import dataclass, field
 from collections import defaultdict
 from typing import List, Dict, Optional
@@ -142,7 +143,7 @@ def parse_corporate_actions(xml_paths: List[str],
     all_corps  = []
 
     for path in xml_paths:
-        root = ET.parse(path).getroot()
+        root = lies(path)
         all_lines.extend(root.findall('.//StatementOfFundsLine'))
         all_corps.extend(root.findall('.//CorporateAction'))
 

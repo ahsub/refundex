@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DOMParser } from './mini-dom.mjs';
 globalThis.DOMParser = DOMParser;
-const { parseFlexFile, pruefeOptionsbestand } = await import('../modules/ko-flex.js');
+const { parseFlexFile, pruefeOptionsbestand, flexDatum } = await import('../modules/ko-flex.js');
 const { leseDatei, erstelleModell } = await import('../modules/ko-fifodoc.js');
 
 const el = (tag, o) => `<${tag} ${Object.entries(o).filter(([, v]) => v !== null).map(([k, v]) => `${k}="${v}"`).join(' ')}/>`;
@@ -96,3 +96,24 @@ test('Inhaber, Kontoart und Broker kommen aus Account Information', async () => 
   const o = parseFlexFile(original); assert.deepEqual([o.kontoName, o.isJoint, o.broker], ['', false, '']);
   assert.ok(!/[<>]/.test(mit({ name: '&lt;img src=x&gt;' }).kontoName));
 });
+
+// ── Fälle aus dem Review zu 9d083c5 ──
+test('Datum: gültige Schreibweisen, ungültige Kalendertage, Uhrzeiten und Zeitzonen (gleiche Fälle prüft die Engine)', () => {
+  const f = JSON.parse(readFileSync(new URL('./datum_faelle.json', import.meta.url), 'utf8'));
+  for (const [v, soll] of Object.entries(f.gueltig)) assert.equal(flexDatum(v), soll, v);
+  for (const v of f.ungueltig) assert.equal(flexDatum(v), null, v);
+  for (const v of ['2025-02-31', '2025-01-05;10:00:00Z']) assert.match(parseFlexFile(original.replace('dateTime="2025-01-05;10:00:00"', `dateTime="${v}"`)).error, /Datumsformat/);
+});
+test('Tagesauszüge: Als Altbestand zählt nur der früheste Tag', () => {
+  const vor = (d, k) => el('PriorPeriodPosition', { date: d, conid: k, symbol: 'P' + k, assetCategory: 'OPT' });
+  const tag = (d, ...v) => auszug(d, d).replace('</FlexStatement>', `<PriorPeriodPositions>${v.join('')}</PriorPeriodPositions></FlexStatement>`);
+  const b = parseFlexFile(xml(tag('2025-01-07', vor('2025-01-07', 3)), tag('2025-01-02', vor('2025-01-02', 1), vor('2025-01-02', 2)), tag('2025-01-03', vor('2025-01-03', 2), vor('2025-01-03', 4)))).optBestand;
+  assert.deepEqual([b.vor, b.vorAb, b.von], [['1', '2'], '20250102', '20250102']);
+});
+test('Basiswährung: am Euro-Kurs erkannt, sonst als unbekannt gemeldet', () => {
+  const ohne = s => s.replace(/<AccountInformation [^>]*>/, '');
+  assert.match(hinweise(ohne(original)), /Basiswährung des Kontos ist aus der Datei nicht erkennbar/);
+  const usd = ohne(original).replace('</CashTransactions>', bar('Dividends', '2025-06-05', 10).replace('"USD"', '"EUR"').replace('"0.9"', '"1.1"') + '</CashTransactions>');
+  assert.match(parseFlexFile(usd).error, /Basiswährung/);
+});
+test('Trades ohne Handelsdatum werden gemeldet', () => assert.match(hinweise(original.replace('tradeDate="2025-03-05"', 'tradeDate=""')), /1 Trades haben kein Handelsdatum/));

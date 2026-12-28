@@ -25,6 +25,7 @@ Erkennung in IBKR Flex Query:
   WAR:   assetCategory='WAR' (Warrants/Optionsscheine)
 """
 
+from eingabe import lies
 from dataclasses import dataclass, field
 from collections import defaultdict, deque
 from typing import List, Dict
@@ -149,7 +150,7 @@ def compute_termingeschaefte(
     EPS = 1e-6
 
     for path in xml_paths:
-        root   = ET.parse(path).getroot()
+        root   = lies(path)
         trades = root.findall('.//Trade')
         lines  = root.findall('.//StatementOfFundsLine')
 

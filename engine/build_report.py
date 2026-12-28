@@ -5,6 +5,7 @@ build_report.py — Refundex Steuerreport-Generator v3.0
 Erzeugt druckbaren HTML-Steuerreport (Anlage KAP) aus IBKR Flex Query XML.
 Integriert: fifo_fx.py (FX-FIFO) + kapmassnm.py (Kapitalmaßnahmen)
 """
+from eingabe import lies
 import sys, xml.etree.ElementTree as ET, json, os
 from collections import defaultdict
 from datetime import datetime
@@ -16,12 +17,12 @@ from kapmassnm import compute_kapmassnm
 
 # ── Konfiguration ─────────────────────────────────────────────────────────────
 XMLS       = [p for p in XML_PFADE if os.path.exists(p)]
-KONTO      = KONTO_ID or ET.parse(XMLS[-1]).getroot().find('.//FlexStatement').get('accountId')
+KONTO      = KONTO_ID or lies(XMLS[-1]).find('.//FlexStatement').get('accountId')
 NOW        = datetime.now().strftime('%d.%m.%Y, %H:%M Uhr')
 
 # ── Daten laden ───────────────────────────────────────────────────────────────
 def load(path):
-    root = ET.parse(path).getroot()
+    root = lies(path)
     s    = root.find('.//FlexStatement')
     return s.findall('.//StatementOfFundsLine'), s.findall('.//OpenPosition')
 
@@ -29,7 +30,7 @@ all_lines = []; pos24 = []; pos25 = []
 for p in XMLS:
     lns, pos = load(p)
     all_lines.extend(lns)
-    ende = ET.parse(p).getroot().find('.//FlexStatement').get('toDate', '')[:4]
+    ende = lies(p).find('.//FlexStatement').get('toDate', '')[:4]
     if ende == str(STEUERJAHR - 1): pos24 = pos
     if ende == str(STEUERJAHR):     pos25 = pos
 
@@ -147,7 +148,7 @@ def opt_rows():
                     f'<td class="num {nc}">{numcell(n)}</td></tr>')
     return '\n'.join(rows)
 
-QST_JE = anrechenbar(lies_buchungen([ET.parse(p).getroot() for p in XMLS]), STEUERJAHR)[2]
+QST_JE = anrechenbar(lies_buchungen([lies(p) for p in XMLS]), STEUERJAHR)[2]
 
 def div_rows():
     rows = []

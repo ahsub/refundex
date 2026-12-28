@@ -43,3 +43,24 @@ cd engine && pytest tests/                                                      
 ## Nicht Teil dieser Änderung
 
 Optionen und Optionsscheine nach Kapitalmaßnahmen werden gemeldet, aber nicht richtig gerechnet. Zwei Konten werden nicht zusammengefasst. CSV-Dateien sind unverändert.
+
+---
+
+# Antwort auf den Prüfbericht zu 9d083c5 (jetzt v153)
+
+| Befund | Ergebnis | Umsetzung |
+|---|---|---|
+| 1. Datumsprüfung zu locker | bestätigt | `flexDatum()` prüft den ganzen Wert: Kalendertag, Uhrzeit, einheitliche Trennung. Zeitzonen und jeder Zusatz führen zur Ablehnung. Geprüft werden nur Felder, die Refundex verwendet. |
+| 2. Engine ohne Absicherung | bestätigt | Alle Engine-Module öffnen XML nur noch über `engine/eingabe.py`. Das Datum wird nach denselben Regeln vereinheitlicht. Mehrere Auszüge je Datei, Cash Transactions ohne „Summary“, Kurs 1 bei Fremdwährung und fremde Basiswährung führen zum Abbruch ohne Teilergebnis. |
+| Basiswährung nicht erkennbar | umgesetzt | Ein Euro-Kurs ungleich 1 verrät eine fremde Basiswährung, die Datei wird abgelehnt. Gibt es keine Angabe, erscheint eine Warnung statt einer Ablehnung, weil Dateien in EUR sonst unnötig unbrauchbar würden. |
+| 3. Testlücke Prior Period Positions | ergänzt | Unsortierte Tagesauszüge mit verschiedenen Altbeständen: Nur der früheste Tag zählt. |
+| Eigener Fund | ergänzt | Trades ohne Handelsdatum werden gemeldet. |
+
+`tests/datum_faelle.json` enthält 9 gültige und 21 ungültige Schreibweisen. App und Engine prüfen dieselbe Liste. Ein Engine-Test stellt sicher, dass kein Modul an `eingabe.py` vorbei liest.
+
+Erneut geprüft: Die sechs Varianten der echten Jahresdateien ergeben in der App dieselben Beträge wie v151. Die Engine liefert für 2024 bis 2026 dieselbe Ausgabe wie v151, rechnet beide Datumsformate gleich und lehnt die übrigen Varianten ab.
+
+```bash
+node --test tests/test_kap.mjs tests/test_fifodoc.mjs tests/test_einlesen.mjs   # 98 bestanden
+cd engine && pytest tests/                                                      # 184 bestanden, 30 übersprungen
+```

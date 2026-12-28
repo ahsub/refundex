@@ -22,6 +22,7 @@ Bug-History:
   v1.1: Korrektur → amt_fx = amount direkt; eur = amount * rate
 """
 
+from eingabe import lies
 from collections import defaultdict, deque
 from dataclasses import dataclass, field
 from typing import List, Dict
@@ -185,7 +186,7 @@ if __name__ == '__main__':
 
     all_lines = []
     for p in XMLS:
-        all_lines.extend(ET.parse(p).getroot().findall('.//StatementOfFundsLine'))
+        all_lines.extend(lies(p).findall('.//StatementOfFundsLine'))
 
     results = fx_fifo_from_lines(all_lines, TARGET)
 

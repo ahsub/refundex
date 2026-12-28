@@ -22,6 +22,7 @@ Hinweis: Für korrekte FIFO-Berechnung werden alle verfügbaren Jahre benötigt
 (nicht nur das Zieljahr), da offene Positionen aus Vorjahren stammen können.
 """
 
+from eingabe import lies
 from dataclasses import dataclass, field
 from collections import defaultdict, deque
 from typing import List, Dict, Tuple
@@ -143,7 +144,7 @@ def compute_aktien_fifo(
     # Alle Transaktionen aus allen Jahren laden
     all_txs = []
     for path in xml_paths:
-        root = ET.parse(path).getroot()
+        root = lies(path)
         lines = root.findall('.//StatementOfFundsLine')
         all_txs.extend(_parse_stk_transaktionen(lines))
 
