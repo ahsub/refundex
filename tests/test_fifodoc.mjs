@@ -111,9 +111,27 @@ test('Alte Warnung folgt dem Papier durch spätere Umtausche', () => {
   const c = datei(2025, { trades: [trade('20250105', -5, 50, { conid: 4, symbol: 'C' })] });
   assert.equal(unklare(erstelleModell([a, b, c], 2025)), 1); assert.equal(unklare(erstelleModell([a, b, c, datei(2026)], 2026)), 0);
 });
+const veraendert = m => m.warnungen.filter(w => /durch Kapitalmaßnahme verändert/.test(w)).length;
 test('Verkauf zugeteilter Optionsscheine wird gemeldet, Verkauf gekaufter nicht', () => {
-  const a = datei(2024, { aktionen: [ca('20240401', 'SO', 75, 'W', 10, 'a', { assetCategory: 'WAR' })], offen: { 75: 10 } }), n = m => m.warnungen.filter(w => /aus einer Kapitalmaßnahme/.test(w)).length;
-  assert.equal(n(erstelleModell([a, datei(2025, { trades: [trade('20250301', -10, 600, schein)] })], 2025)), 1);
+  const a = datei(2024, { aktionen: [ca('20240401', 'SO', 75, 'W', 10, 'a', { assetCategory: 'WAR' })], offen: { 75: 10 } });
+  assert.equal(veraendert(erstelleModell([a], 2024)), 0);   // nur zugeteilt, nichts gehandelt
+  assert.equal(veraendert(erstelleModell([a, datei(2025, { trades: [trade('20250301', -10, 600, schein)] })], 2025)), 1);
   const k = erstelleModell([datei(2024, { trades: [trade('20240301', 10, -400, schein), trade('20240501', -10, 600, schein)] })], 2024);
   assert.deepEqual(k.warnungen, []); assert.equal(k.s.gekauft, 200);
+});
+// ── Fälle aus dem Review zu b91d4c9: Stückzahl durch Split verändert ──
+test('Split gekaufter Optionsscheine wird bei Verkauf, Teilverkauf und Bestand gemeldet', () => {
+  for (const [typ, q, ende] of [['FS', 10, 20], ['RS', -5, 5]]) {
+    const a = datei(2024, { trades: [trade('20240301', 10, -400, schein)], aktionen: [ca('20240401', typ, 75, 'W', q, 's', { assetCategory: 'WAR' })], offen: { 75: ende } });
+    for (const verkauft of [0, 5, ende]) {
+      const m = erstelleModell([a, datei(2025, { trades: verkauft ? [trade('20250301', -verkauft, 600, schein)] : [], offen: ende > verkauft ? { 75: ende - verkauft } : {} })], 2025);
+      assert.equal(veraendert(m), 1, `${typ} ${verkauft}`);
+    }
+  }
+});
+test('Split normaler Optionen wird gemeldet, eine Maßnahme nach dem Verkauf nicht', () => {
+  const a = datei(2024, { trades: [trade('20240301', -1, 400, opt)], aktionen: [ca('20240401', 'FS', 77, 'X', -1, 's', { assetCategory: 'OPT' })], offen: { 77: -2 } });
+  assert.equal(veraendert(erstelleModell([a, datei(2025, { trades: [trade('20250301', 2, -100, opt)] })], 2025)), 1);
+  const v = [trade('20240301', 10, -400, schein), trade('20240501', -10, 600, schein)], b = datei(2024, { trades: v, aktionen: [ca('20240601', 'SO', 75, 'W', 10, 's', { assetCategory: 'WAR' })], offen: { 75: 10 } });
+  assert.equal(veraendert(erstelleModell([b], 2024)), 0);
 });

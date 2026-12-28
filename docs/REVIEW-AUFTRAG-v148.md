@@ -58,3 +58,25 @@ cd .. && node --test tests/test_kap.mjs tests/test_fifodoc.mjs   # 76 bestanden
 node --test tests/test_kap.mjs tests/test_fifodoc.mjs   # 80 bestanden
 cd engine && pytest tests/                                       # 173 bestanden, 30 übersprungen
 ```
+
+---
+
+# Antwort auf den Prüfbericht zu b91d4c9 (jetzt v151)
+
+**Befund bestätigt, Warnung neu aufgebaut.** `pruefeVeraenderteKontrakte()` in `modules/ko-fifodoc.js` fragt nicht mehr nach der Art des Erwerbs. Gemeldet wird jede Option und jeder Optionsschein (`OPT`, `FOP`, `WAR`) mit einer Kapitalmaßnahme bis zum Stichtag, wenn das Papier
+
+- ab dem Tag der ersten Maßnahme im Prüfjahr gehandelt wurde oder
+- nach der Optionsrechnung am Stichtag noch offen ist (sonst stünde zum Beispiel 10 statt 20 Stück im Bestand).
+
+Ergänzung zum Bericht: Beim Split mit Verkauf im Folgejahr gab es schon in v150 zwei allgemeine Meldungen („Kaufpreis fehlt“, „Summen weichen ab“), aber ohne Ursache. Ganz ohne Meldung war der Fall „Split, danach gehalten“.
+
+Tests: Split und Zusammenlegung, jeweils mit Verkauf, Teilverkauf und Bestand im Folgejahr; Split einer normalen Option; keine Meldung, wenn die Maßnahme erst nach dem Verkauf kam.
+
+Zufallsvergleich (nicht im Repo): 60.000 Jahresfälle mit Kauf, Verkauf, Split, Zusammenlegung, Zuteilung und Umtausch gegen eine eigene Kontrollrechnung. In 19.012 Fällen war das Optionsergebnis der Dokumentation falsch, in allen stand die neue Warnung.
+
+**Offener Punkt, nicht Teil dieser Änderung:** Die Optionsrechnung selbst (Dokumentation und Anlage KAP) berücksichtigt keine Kapitalmaßnahmen. Die Anlage KAP meldet das über den Bestandsabgleich. Im Zufallsvergleich blieb sie in 1 von 19.918 falschen Fällen stumm, weil sich zwei Zusammenlegungen und eine Zuteilung in der Stückzahl genau aufhoben.
+
+```bash
+node --test tests/test_kap.mjs tests/test_fifodoc.mjs   # 82 bestanden
+cd engine && pytest tests/                              # 173 bestanden, 30 übersprungen
+```

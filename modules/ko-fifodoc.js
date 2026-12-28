@@ -95,7 +95,7 @@ export function rechneAktien(dateien, jahr, stichtag) {
       if (rest > EPS) lots[k].push({ datum, m: rest, kosten: preis * rest, art });
     } else {
       const [raus, fehlt] = nimm(k, -q);
-      for (const x of raus) verkaeufe.push({ k, name: name[k], anschaffung: x.datum, verkauf: datum, m: x.m, kosten: x.kosten, erloes: preis * x.m, art: s.notiz.includes('A') ? 'Andienung' : 'Verkauf', aus: x.art, jahr: datum.slice(0, 4) });
+      for (const x of raus) verkaeufe.push({ k, name: name[k], anschaffung: x.datum, verkauf: datum, m: x.m, kosten: x.kosten, erloes: preis * x.m, art: s.notiz.includes('A') ? 'Andienung' : 'Verkauf', jahr: datum.slice(0, 4) });
       if (fehlt > EPS) lots[k].push({ datum, m: -fehlt, preis, kosten: null, art: 'Leerverkauf' });
     }
   }
@@ -145,10 +145,21 @@ export function rechneAktien(dateien, jahr, stichtag) {
     betroffen.add(g[0].id); for (const c of g) if (c.q < 0) da.add(c.k);
   }
   const verkauft = verkaeufe.filter(v => v.jahr === jahr && kat[v.k] === 'STK'), passend = l => l.filter(h => betroffen.has(h.id)).map(h => h.text);
-  // Abschnitt 2 kennt nur Käufe und Verkäufe, keine Kapitalmaßnahmen
-  const scheine = new Set(verkaeufe.filter(v => v.jahr === jahr && kat[v.k] === 'WAR' && v.aus && v.aus !== 'Kauf').map(v => v.name));
-  const zuordnung = [...scheine].map(n => `${n}: Verkaufte Optionsscheine stammen aus einer Kapitalmaßnahme. Der Verkauf steht unter den Stillhalterprämien und gehört dort nicht hin. Zuordnung und Anschaffungskosten prüfen.`);
-  return { bestand, verkaeufe: verkauft, hinweise: passend(hinweise), unklar: [...passend(unklar), ...zuordnung], name };
+  return { bestand, verkaeufe: verkauft, hinweise: passend(hinweise), unklar: passend(unklar), name };
+}
+
+/**
+ * Optionen und Optionsscheine, die eine Kapitalmaßnahme verändert hat (Split, Umtausch, Zuteilung, Ausübung …).
+ * Abschnitt 2 und die Anlage KAP rechnen nur mit Käufen und Verkäufen. Gemeldet wird, was danach im Jahr gehandelt wurde
+ * oder nach dieser Rechnung am Stichtag noch offen ist. Die Art des Erwerbs spielt keine Rolle.
+ */
+function pruefeVeraenderteKontrakte(dateien, jahr, stichtag) {
+  const trades = eindeutig(dateien.flatMap(d => d.trades)).filter(t => OPTION.includes(t.cat) && t.datum <= stichtag), je = new Map();
+  for (const c of eindeutig(dateien.flatMap(d => d.aktionen))) if (OPTION.includes(c.cat) && c.gebucht <= stichtag) je.set(c.k, [...je.get(c.k) || [], c]);
+  return [...je].filter(([k, l]) => {
+    const t = trades.filter(t => t.k === k), ab = l.map(c => c.datum).sort()[0];
+    return t.some(t => t.datum.startsWith(jahr) && t.datum >= ab) || Math.abs(summe(t, t => t.q)) > EPS;
+  }).map(([, l]) => `${l[0].name}: Stückzahl oder Herkunft durch Kapitalmaßnahme verändert (${[...new Set(l.map(c => `${de(c.datum)} ${c.typ}`))].join(', ')}). Die Optionsrechnung kennt nur Käufe und Verkäufe. Ein Teil kann fälschlich als Stillhalterprämie, Rückkauf oder offene Position erscheinen oder im Ergebnis fehlen. Zuordnung und Anschaffungskosten prüfen.`);
 }
 
 /** Stillhaltergeschäfte und gekaufte Optionen einander zuordnen (FIFO je Kontrakt). */
@@ -212,7 +223,7 @@ export function erstelleModell(dateien, jahr) {
 
   const aktien = rechneAktien(l, jahr, stichtag), optionen = rechneKontrakte(l, jahr, stichtag), waehrung = rechneWaehrungen(l, jahr, stichtag);
   const best = l.map(d => d.optBestand), kap = optionenAusDateien(best, jahr);
-  warnungen.push(...aktien.unklar, ...pruefeOptionsbestand(best, jahr));
+  warnungen.push(...aktien.unklar, ...pruefeVeraenderteKontrakte(l, jahr, stichtag), ...pruefeOptionsbestand(best, jahr));
 
   // Gegenproben
   if (!genau || !letzte.offen) warnungen.push(`Der Depotbestand am ${de(stichtag)} ist in den Dateien nicht enthalten. Die Bestände sind ungeprüft.`);
