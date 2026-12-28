@@ -6,7 +6,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refundex — KAP-Assistent v147</title>
+<title>Refundex — KAP-Assistent v148</title>
 <style>
   :root {
     --bg:#0f1117; --bg2:#181c27; --bg3:#1e2333; --border:#2a3050;
@@ -166,7 +166,7 @@
 
 <header class="header">
   <div style="display:flex;align-items:center">
-    <div class="logo"><span>R</span>efundex <span class="logo-sub">KAP-Assistent</span> <span style="font-size:9px;background:#2a1a5e;color:#a0a0f0;padding:1px 5px;border-radius:3px;font-weight:600;letter-spacing:0.05em;vertical-align:middle">BETA</span></div>
+    <div class="logo"><span>R</span>efundex <span class="logo-sub">KAP-Assistent</span> <span style="font-size:9px;background:#2a1a5e;color:#a0a0f0;padding:1px 5px;border-radius:3px;font-weight:600;letter-spacing:0.05em;vertical-align:middle">BETA</span> <span id="app-version" title="Version des KAP-Assistenten" style="font-size:12px;color:var(--muted);font-weight:600;margin-left:6px"></span></div>
   </div>
   <div style="display:flex;gap:1rem;align-items:center">
     <button onclick="openHelp()" class="nav-link" style="background:none;border:none;cursor:pointer;padding:0;font-size:12px;color:var(--accent)">❓ Hilfe</button>
@@ -440,6 +440,7 @@
           <button class="btn" onclick="window.print()">🖨️ Drucken</button>
           
           <button class="btn btn-primary" onclick="downloadDOCX()" id="docx-dl-btn" style="display:none">📄 DOCX herunterladen</button>
+          <button class="btn btn-primary" onclick="downloadFifoDoku()" id="fifo-dl-btn" style="display:none" title="Einzelnachweis: Optionen, Dividenden, Zinsen, Aktien und Währungen">📑 FIFO-Dokumentation herunterladen</button>
         </div>
       </div>
 
@@ -21087,6 +21088,9 @@ function fmt(n, decimals=2) {
 
 // Module liegen neben kap.html und gehören zum selben Stand. Kein Ersatz von GitHub:
 // ein anderer Stand könnte unbemerkt anders rechnen.
+const APP_VERSION = (document.title.match(/v\d+/) || [''])[0];   // eine Quelle: der Seitentitel
+document.getElementById('app-version').textContent = APP_VERSION;
+
 async function ladeModul(name) {
   try { return await import(`./modules/${name}`); }
   catch (e) {
@@ -21712,8 +21716,9 @@ function splitLine(line) {
 // ============================================================
 // Quellensteuer-Buchungen aller geladenen Jahre sammeln: Erstattungen für 2025
 // stehen erst in der Datei für 2026.
-const qstDateien = [], optDateien = [];
-function sammleQst(result) {
+const qstDateien = [], optDateien = [], fifoTexte = [];
+function sammleQst(result, text) {
+  if (result?.format === 'activity_xml' && !result.error && text) { fifoTexte.push(text); _fifoDateien = null; }
   if (result?.qstBuchungen) qstDateien.push(result.qstBuchungen);
   if (result?.optBestand) optDateien.push(result.optBestand);
   if (optDateien.length) for (const [jahr, yr] of Object.entries(flexYearlyResults)) {
@@ -21793,7 +21798,7 @@ async function onFileFlex(event) {
       }
       totalTrades += result.trades?.length || 0;
       totalDivs   += result.cashTransactions?.dividenden?.length || (result.qstBuchungen || []).filter(b => !b.steuer).length;
-      sammleQst(result);
+      sammleQst(result, text);
 
       // Trade-Detail-Report (2.16, 10.08.2026): Einzeltransaktionen + Dividenden
       // ALLER hochgeladenen Dateien global akkumulieren (mehrjährige FIFO-Lot-
@@ -22045,7 +22050,7 @@ function loadFlexYearFile(targetYear) {
           }
         }
 
-        sammleQst(result);
+        sammleQst(result, text);
         // Trade-Detail-Report (2.16): auch hier in globale Arrays akkumulieren (dedupe s. onFileFlex)
         if (Array.isArray(result.trades)) {
           const seen2 = new Set(flexAllTrades.map(t => t.tradeID || `${t.date}|${t.symbol}|${t.qty}|${t.price}`));
@@ -22254,6 +22259,7 @@ function recalculate() {
   { const _es=document.getElementById('empty-state'); if(_es) _es.style.display='none'; }
   { const _x=document.getElementById('docx-btn'); if(_x) _x.style.display='inline-flex'; }
   { const _y=document.getElementById('docx-dl-btn'); if(_y) _y.style.display='inline-flex'; }
+  { const _f=document.getElementById('fifo-dl-btn'); if(_f) _f.style.display='inline-flex'; }
 
   const spouseLabels = { '1': d.kontoName.split(/ AND /i)[0] || 'Inhaber 1', '2': d.kontoName.split(/ AND /i)[1] || 'Inhaber 2', 'both': 'Beide Inhaber' };
   document.getElementById('spouse-label').textContent = isJoint ? (spouseLabels[spouse] || '') : '';
@@ -22782,8 +22788,11 @@ async function renderTradeDetailSektion(year) {
     if (!window.koTradeDetail) {
       window.koTradeDetail = await ladeModul('ko-tradedetail.js');
     }
-    const report = window.koTradeDetail.buildTradeDetailReport(flexAllTrades, String(year));
-    const optReport = window.koTradeDetail.buildOptionsDetailReport(flexAllTrades, String(year));
+    // Spätere Jahre weglassen, sonst zeigt der Bestand am Jahresende einen späteren Stand
+    const bisJahresende = flexAllTrades.filter(t => (t.date || '') <= `${year}-12-31`);
+    const report = window.koTradeDetail.buildTradeDetailReport(bisJahresende, String(year));
+    const optReport = window.koTradeDetail.buildOptionsDetailReport(bisJahresende, String(year));
+    await setzeBestaende(report, optReport, year);
     _tradeDetailCache = { year, report, optReport };
 
     // Warnungen (Aktien + Optionen zusammengeführt)
@@ -23410,7 +23419,7 @@ async function buildDOCXinBrowser(data) {
 
         // ETF Vorabpauschale — nur wenn ETFs vorhanden
         ...(etfList.length > 0 ? [
-          h('4. ETF Vorabpauschale §18 InvStG', HeadingLevel.HEADING_1),
+          h('ETF Vorabpauschale §18 InvStG', HeadingLevel.HEADING_1),
           p(`Basiszins ${year}: ${((BASISZINS[String(year)]||0)*100).toFixed(2)}%`, {color:'7F7F7F', size:18}),
           p(''),
           new Table({
@@ -23454,8 +23463,9 @@ async function buildDOCXinBrowser(data) {
           p(''),
         ] : []),
 
-        ...(await buildTradeDetailDocxSection({ Paragraph, TextRun, Table, TableRow, TableCell,
-          AlignmentType, HeadingLevel, WidthType, ShadingType, borders, cell, p, h, year })),
+        h('5. Einzelnachweis', HeadingLevel.HEADING_1),
+        p(fifoTexte.length ? 'Die Einzeltransaktionen mit FIFO-Zuordnung stehen in der Datei „FIFO-Dokumentation“ (Schaltfläche neben dem DOCX-Download).' : 'Für die FIFO-Dokumentation die Flex-Query-XMLs ab Depoteröffnung laden.'),
+        p(''),
 
         h('6. Rechtliche Hinweise', HeadingLevel.HEADING_1),
         p('Dieses Dokument wurde automatisiert erstellt und ersetzt keine professionelle Steuerberatung. ' +
@@ -23470,135 +23480,46 @@ async function buildDOCXinBrowser(data) {
   return await Packer.toBlob(doc);
 }
 
-/**
- * Trade-Detail-Anhang für DOCX (ROADMAP 2.16, 10.08.2026): vollständige Aktien-
- * und Options-Auflistung mit FIFO-/Eröffnungs-Los-Zuordnung, analog zur
- * Bildschirmansicht (renderStockRows/renderOptionRows). Nutzt dieselbe Engine
- * (ko-tradedetail.js) wie die Bildschirmansicht, damit beide Ausgaben konsistent
- * bleiben. Gibt ein Array von docx-Elementen zurück (leer, falls keine Flex-
- * Trades vorhanden — z.B. bei reinem PDF/CSV-Import ohne Flex-Query-XML).
- */
-async function buildTradeDetailDocxSection(ctx) {
-  const { Paragraph, TextRun, Table, TableRow, TableCell, WidthType, ShadingType, borders, cell, p, h, HeadingLevel, year } = ctx;
+// ============================================================
+// FIFO-DOKUMENTATION (Einzelnachweis je Steuerjahr, modules/ko-fifodoc.js)
+// ============================================================
+let _fifoDateien = null;
+async function fifoModell(year) {
+  if (!window.koFifoDoc) window.koFifoDoc = await ladeModul('ko-fifodoc.js');
+  _fifoDateien ||= fifoTexte.map(t => window.koFifoDoc.leseDatei(t));
+  return window.koFifoDoc.erstelleModell(_fifoDateien, String(year));
+}
 
-  if (!Array.isArray(flexAllTrades) || flexAllTrades.length === 0) return [];
-
+// Bestände der Bildschirmansicht: Kapitalmaßnahmen und umbenannte Kontrakte berücksichtigen
+async function setzeBestaende(report, optReport, year) {
+  if (!fifoTexte.length) return;
   try {
-    if (!window.koTradeDetail) {
-      window.koTradeDetail = await ladeModul('ko-tradedetail.js');
-    }
-  } catch (e) {
-    return [p('(Trade-Detail-Anhang konnte nicht geladen werden: ' + e.message + ')', {italic:true, color:'CC6600'})];
-  }
-
-  const report    = window.koTradeDetail.buildTradeDetailReport(flexAllTrades, String(year));
-  const optReport = window.koTradeDetail.buildOptionsDetailReport(flexAllTrades, String(year));
-
-  if (report.securities.length === 0 && optReport.contracts.length === 0) return [];
-
-  const COL_W = [850, 1900, 700, 850, 1200, 1060, 850, 1950]; // Datum,Beschr.,Stück,Kurs,Brutto,Gebühr,EZB-Kurs,Netto EUR (Summe=9360, 10.08.2026 verbreitert wg. Umbruch-Problem)
-
-  const noteRow = (text) => new TableRow({ children: [
-    new TableCell({ columnSpan: 8, borders, width:{size:9360,type:WidthType.DXA}, margins:{top:20,bottom:20,left:240,right:60},
-      shading:{ fill:'F2F2F2', type:ShadingType.CLEAR, color:'F2F2F2' },
-      children:[new Paragraph({ children:[new TextRun({ text, italics:true, font:'Arial', size:16, color:'666666' })] })] })
-  ]});
-
-  const dataRow = (cells) => new TableRow({ children: cells.map((c,i) =>
-    cell(c, { w: COL_W[i], right: i>=2 })) });
-
-  const headerRow = (whrgLabel) => new TableRow({ tableHeader:true, children: [
-    cell('Datum',{w:COL_W[0],bold:true,fill:'D6E4F0'}), cell('Beschreibung',{w:COL_W[1],bold:true,fill:'D6E4F0'}),
-    cell('Stück',{w:COL_W[2],bold:true,fill:'D6E4F0',right:true}), cell('Kurs ('+whrgLabel+')',{w:COL_W[3],bold:true,fill:'D6E4F0',right:true}),
-    cell('Brutto ('+whrgLabel+')',{w:COL_W[4],bold:true,fill:'D6E4F0',right:true}), cell('Gebühr ('+whrgLabel+')',{w:COL_W[5],bold:true,fill:'D6E4F0',right:true}),
-    cell('EZB-Kurs',{w:COL_W[6],bold:true,fill:'D6E4F0',right:true}), cell('Netto EUR',{w:COL_W[7],bold:true,fill:'D6E4F0',right:true}),
-  ]});
-
-  const fmtP = (n) => (n==null||isNaN(n)) ? '—' : n.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const withId = (text, t) => t.tradeID ? text + '  (ID: ' + t.tradeID + ')' : text;
-
-  const elements = [h('5. Trade-Detail-Anhang — Einzeltransaktionen mit Los-Zuordnung', HeadingLevel.HEADING_1)];
-  elements.push(p('Vollständige Auflistung aller Aktien- und Options-Transaktionen im Steuerjahr mit ' +
-    'FIFO-/Eröffnungs-Zuordnung, Brutto-/Gebühren-/Netto-Aufschlüsselung und tagesaktuellem Wechselkurs. ' +
-    'Ergänzende Transparenz-Ansicht — die in Abschnitt 1 ausgewiesenen KAP-Werte beruhen weiterhin auf der ' +
-    'validierten Cash-Basis-Formel.',
-    {italic:true, color:'7F7F7F', size:16}));
-  elements.push(p(''));
-
-  if (report.warnings.length > 0 || optReport.warnings.length > 0) {
-    for (const w of [...report.warnings, ...optReport.warnings]) {
-      elements.push(p('⚠ ' + w, {color:'CC6600', size:16}));
-    }
-    elements.push(p(''));
-  }
-
-  if (report.securities.length > 0) {
-    elements.push(p('Aktien', {bold:true, size:22, color:'2E75B6', before:120, after:60}));
+    const m = await fifoModell(year);
     for (const sec of report.securities) {
-      elements.push(p(sec.symbol + (sec.isin ? '  (' + sec.isin + ')' : '') +
-        '  —  Endbestand: ' + fmtQty(sec.endbestand.stueck) + ' Stück, ' + fmt(sec.endbestand.kostenEur),
-        {bold:true, size:18, before:100, after:40}));
-      const rows = [headerRow(sec.currency)];
-      for (const r of sec.rows) {
-        const grossWhrg = round2(Math.abs(r.trade.proceeds || 0));
-        const feeWhrg   = round2(Math.abs(r.trade.commFee || 0));
-        if (r.kind === 'buy' || r.kind === 'short_open') {
-          const label = r.kind === 'buy' ? 'Anschaffung' : 'Leerverkauf (Eröffnung)';
-          rows.push(dataRow([r.trade.date, withId(label, r.trade), (r.kind==='buy'?'+':'') + fmtQty(r.trade.qty),
-            fmtP(r.trade.price), fmtP(grossWhrg), fmtP(feeWhrg),
-            (r.trade.fxRateToBase||1).toFixed(4), fmt(Math.abs(r.eurCost))]));
-        } else {
-          const isCover = r.kind === 'short_cover';
-          const gainLoss = window.koTradeDetail.calcRowGainLoss(r);
-          rows.push(dataRow([r.trade.date, withId(isCover?'Leerverkauf (Eindeckung)':'Veräußerung', r.trade), fmtQty(r.trade.qty),
-            fmtP(r.trade.price), fmtP(grossWhrg), fmtP(feeWhrg),
-            (r.trade.fxRateToBase||1).toFixed(4), fmt(r.proceedsEur) + ' (' + (gainLoss>=0?'+':'') + fmt(gainLoss) + ')']));
-          for (const l of r.consumedLots) {
-            rows.push(noteRow(l.synthetic
-              ? '↳ Altbestand unbekannt (' + fmtQty(l.qty) + ' Stück, Kosten 0 € — s. Warnung oben)'
-              : '↳ Zuordnung zu ' + (isCover?'Leerverkauf-Eröffnung':'Anschaffung') + ' am ' + l.date + ': ' + fmtQty(l.qty) + ' Stück, ' + fmt(l.costEur)));
-          }
-        }
-      }
-      elements.push(new Table({ width:{size:9360,type:WidthType.DXA}, columnWidths:COL_W, rows }));
-      elements.push(p(''));
+      const b = m.aktien.bestand.filter(x => x.name === sec.symbol);
+      sec.endbestand = { stueck: b.reduce((s, x) => s + x.m, 0), kostenEur: round2(b.reduce((s, x) => s + (x.kosten || 0), 0)), lots: sec.endbestand.lots };
     }
-  }
+    const namen = {}; for (const d of _fifoDateien) for (const t of d?.trades || []) namen[t.name] = t.k;
+    for (const c of optReport.contracts) if (namen[c.symbol] !== undefined) c.offenAmJahresende = m.optionen.bestand[namen[c.symbol]] || 0;
+  } catch (e) { console.warn('[FIFO-Dokumentation] Bestände:', e.message); }
+}
 
-  if (optReport.contracts.length > 0) {
-    const KIND_LABEL = { long_open:'Kauf (eröffnend)', short_open:'Stillhalter-Eröffnung',
-      close:'Glattstellung', expired:'Verfall (wertlos)', assigned:'Zuteilung/Ausübung' };
-    elements.push(p('Optionen', {bold:true, size:22, color:'2E75B6', before:160, after:60}));
-    for (const c of optReport.contracts) {
-      elements.push(p(c.symbol + '  —  Offen am Jahresende: ' + fmtQty(c.offenAmJahresende) + ' Kontrakt(e)',
-        {bold:true, size:18, before:100, after:40}));
-      const rows = [headerRow(c.currency)];
-      for (const r of c.rows) {
-        const grossWhrg = round2(Math.abs(r.trade.proceeds || 0));
-        const feeWhrg   = round2(Math.abs(r.trade.commFee || 0));
-        if (r.kind === 'long_open' || r.kind === 'short_open') {
-          rows.push(dataRow([r.trade.date, withId(KIND_LABEL[r.kind], r.trade), fmtQty(Math.abs(r.trade.qty)),
-            fmtP(r.trade.price), fmtP(grossWhrg), fmtP(feeWhrg),
-            (r.trade.fxRateToBase||1).toFixed(4), fmt(r.cashEur)]));
-        } else {
-          const openCash = r.consumedLots.reduce((s,l) => s + l.openCashEur, 0);
-          const gainLoss = round2(openCash + r.cashEur);
-          rows.push(dataRow([r.trade.date, withId(KIND_LABEL[r.kind] || r.kind, r.trade), fmtQty(Math.abs(r.trade.qty)),
-            fmtP(r.trade.price), fmtP(grossWhrg), fmtP(feeWhrg),
-            (r.trade.fxRateToBase||1).toFixed(4), fmt(r.cashEur) + ' (' + (gainLoss>=0?'+':'') + fmt(gainLoss) + ')']));
-          for (const l of r.consumedLots) {
-            rows.push(noteRow(l.synthetic
-              ? '↳ Altbestand unbekannt (' + fmtQty(l.qty) + ' Kontrakt(e) — s. Warnung oben)'
-              : '↳ Zuordnung zu Eröffnung am ' + l.date + ': ' + fmtQty(l.qty) + ' Kontrakt(e), ' + fmt(l.openCashEur)));
-          }
-        }
-      }
-      elements.push(new Table({ width:{size:9360,type:WidthType.DXA}, columnWidths:COL_W, rows }));
-      elements.push(p(''));
-    }
-  }
-
-  return elements;
+async function downloadFifoDoku() {
+  const btn = document.getElementById('fifo-dl-btn'), text = btn.textContent;
+  const year = rawData?.year || document.getElementById('tax-year').value;
+  btn.disabled = true; btn.textContent = '⏳ Wird erstellt…';
+  try {
+    const m = await fifoModell(year), profil = loadProfile();
+    const pdf = pdfData && String(pdfData.year) === String(year) ? pdfData : null;
+    const namen = pdf?.kontoName || flexKontoName || [profil.inhaber1?.name, profil.inhaber2?.name].filter(Boolean).join(' AND ');
+    const doc = window.koFifoDoc.baueDokument(window.docx, m, {
+      inhaber: namen.split(/ AND /i).filter(Boolean).join(' und '), gemeinsam: document.getElementById('account-type').value === 'joint', version: APP_VERSION,
+      pwc: pdf ? pdf.optGain + pdf.optLoss + pdf.divBrutto + pdf.zinsenEur + pdf.akGain + pdf.akLoss + (pdf.kapInv8 || 0) - (pdf.sonstVerlust || 0) : null });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(await window.docx.Packer.toBlob(doc));
+    a.download = `FIFO-Dokumentation_${year}_${m.konto}${m.vollstaendig ? '' : '_vorlaeufig'}.docx`;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  } catch (e) { alert('FIFO-Dokumentation: ' + e.message); }
+  btn.disabled = false; btn.textContent = text;
 }
 
 

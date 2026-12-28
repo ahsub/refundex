@@ -1,0 +1,62 @@
+// FIFO-Dokumentation ohne Browser prüfen, nur erfundene Werte. Aufruf: node --test tests/test_fifodoc.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { DOMParser } from './mini-dom.mjs';
+globalThis.DOMParser = DOMParser;
+const { leseDatei, erstelleModell } = await import('../modules/ko-fifodoc.js');
+
+let nr = 1;
+const el = (tag, o) => `<${tag} ${Object.entries(o).map(([k, v]) => `${k}="${v}"`).join(' ')}/>`;
+const trade = (d, q, cash, o = {}) => el('Trade', { levelOfDetail: 'EXECUTION', transactionID: nr++, tradeDate: d, dateTime: `${d};100000`, buySell: q > 0 ? 'BUY' : 'SELL', quantity: q, netCash: cash, fxRateToBase: 1, assetCategory: 'STK', symbol: 'A', conid: 1, notes: '', ...o });
+const ca = (d, typ, k, sym, q, id, o = {}) => el('CorporateAction', { levelOfDetail: 'DETAIL', transactionID: nr++, actionID: id, type: typ, conid: k, symbol: sym, quantity: q, proceeds: 0, fxRateToBase: 1, assetCategory: 'STK', dateTime: `${d};202500`, reportDate: d, actionDescription: '', ...o });
+const fx = (d, betrag, kurs, o = {}) => el('StatementOfFundsLine', { levelOfDetail: 'Currency', date: d, reportDate: d, activityCode: 'FOREX', currency: 'USD', amount: betrag, fxRateToBase: kurs, ...o });
+const cash = (typ, d, eur, id, o = {}) => el('CashTransaction', { levelOfDetail: 'SUMMARY', type: typ, symbol: 'A', settleDate: d, reportDate: d, amount: eur, fxRateToBase: 1, currency: 'USD', issuerCountryCode: 'US', actionID: id, description: '', ...o });
+const datei = (j, { trades = [], aktionen = [], zeilen = [], bar = [], offen = {}, usd = 0, bis = '1231' } = {}) => leseDatei(`<FlexQueryResponse><FlexStatements><FlexStatement accountId="U0" fromDate="${j}0101" toDate="${j}${bis}"><Trades>${trades.join('')}</Trades><CorporateActions>${aktionen.join('')}</CorporateActions><StmtFunds>${zeilen.join('')}</StmtFunds><CashTransactions>${bar.join('')}</CashTransactions><OpenPositions>${Object.entries(offen).map(([k, q]) => el('OpenPosition', { levelOfDetail: 'SUMMARY', assetCategory: +k >= 70 ? 'OPT' : 'STK', conid: k, symbol: 'S' + k, position: q })).join('')}</OpenPositions><CashReport>${el('CashReportCurrency', { currency: 'USD', endingCash: usd })}</CashReport></FlexStatement></FlexStatements></FlexQueryResponse>`);
+const opt = { assetCategory: 'OPT', symbol: 'X P100', conid: 77, underlyingSymbol: 'X', expiry: '20250620', putCall: 'P', strike: 100 };
+const lots = m => m.aktien.bestand.map(b => [b.name, b.datum, b.m, b.kosten]);
+
+test('Umtausch führt Anschaffungsdatum und Kosten fort, auch über zwei Stufen', () => {
+  const m = erstelleModell([datei(2024, { trades: [trade('20240105', 100, -1000)], aktionen: [ca('20240301', 'TO', 1, 'A', -100, 'x'), ca('20240301', 'TO', 2, 'A.CNV', 100, 'x'), ca('20240401', 'TC', 2, 'A.CNV', -100, 'y'), ca('20240401', 'TC', 3, 'B', 200, 'y')], offen: { 3: 200 } })], 2024);
+  assert.deepEqual(lots(m), [['B', '20240105', 200, 1000]]); assert.deepEqual(m.warnungen, []);
+});
+test('Abspaltung ohne Kosten, Split, Bezug gegen Zahlung', () => {
+  const m = erstelleModell([datei(2024, { trades: [trade('20240105', 100, -1000)], aktionen: [ca('20240201', 'SO', 4, 'W', 10, 'a', { assetCategory: 'WAR', actionDescription: 'A(US1) SPINOFF 1 FOR 10' }), ca('20240301', 'FS', 1, 'A', 100, 'b'),
+    ca('20240401', 'TO', 4, 'W', -10, 'c', { assetCategory: 'WAR', proceeds: -50 }), ca('20240401', 'TO', 1, 'A', 10, 'c')], offen: { 1: 210 } })], 2024);
+  assert.deepEqual(lots(m), [['A', '20240105', 200, 1000], ['A', '20240401', 10, 50]]); assert.deepEqual(m.warnungen, []);
+});
+test('Aktienverkauf nach FIFO, Leerverkauf, fehlender Kauf', () => {
+  const m = erstelleModell([datei(2024, { trades: [trade('20240105', 10, -100), trade('20240205', 10, -200), trade('20240305', -15, 300)], offen: { 1: 5 } })], 2024);
+  assert.equal(m.s.aktien, 300 - 100 - 100); assert.deepEqual(lots(m), [['A', '20240205', 5, 100]]);
+  const k = erstelleModell([datei(2024, { trades: [trade('20240105', -10, 150), trade('20240105', 10, -100, { dateTime: '20240105;120000' })] })], 2024);
+  assert.equal(k.s.aktien, 50); assert.equal(k.aktien.verkaeufe[0].art, 'Leerverkauf');
+  assert.ok(erstelleModell([datei(2024, { trades: [trade('20240105', -10, 150)] })], 2024).warnungen.some(w => /Aktienbestand/.test(w)));
+});
+test('Späteres Jahr verändert den Bestand am Jahresende nicht', () => {
+  const a = datei(2024, { trades: [trade('20240105', 10, -100)], offen: { 1: 10 } }), b = datei(2025, { trades: [trade('20250105', -10, 150)] });
+  for (const d of [[a], [a, b], [b, a, a]]) { const m = erstelleModell(d, 2024); assert.deepEqual(lots(m), [['A', '20240105', 10, 100]]); assert.deepEqual(m.warnungen, []); }
+});
+test('Optionen: Umbenennung, Vorjahr, offen, gekauft', () => {
+  const a = datei(2024, { trades: [trade('20241201', -1, 100, opt)], offen: { 77: -1 } });
+  const b = datei(2025, { trades: [trade('20250105', 1, 0, { ...opt, symbol: 'X1 P100', notes: 'Ep' }), trade('20250201', -2, 300, { ...opt, conid: 78 }), trade('20250301', 1, -50, { ...opt, conid: 78 }), trade('20250401', 1, -80, { ...opt, conid: 79 }), trade('20250402', -1, 120, { ...opt, conid: 79 })], offen: { 78: -1 } });
+  const m = erstelleModell([a, b], 2025), o = m.optionen;
+  assert.deepEqual(m.warnungen, []); assert.deepEqual([o.alt.length, o.alt[0].art, o.neu.length, o.offenNeu.length, o.gekauft.length], [1, 'Verfall', 1, 1, 1]);
+  assert.deepEqual([m.s.praemien, m.s.kosten, m.s.gekauft], [300, -50, 40]); assert.equal(o.neu[0].name, 'X 20.06.25 Put 100');
+});
+test('Währung: FIFO, Überziehung, nachträgliche Korrektur zählt am Buchungstag', () => {
+  const a = datei(2024, { zeilen: [fx('20240105', 100, .9), fx('20240205', 100, .8), fx('20240305', -150, 1), fx('20240405', -100, 1), fx('20240505', 60, 1)], usd: 10 });
+  const m = erstelleModell([a], 2024); assert.ok(Math.abs(m.s.waehrung - (100 * .1 + 100 * .2)) < 1e-9); assert.deepEqual(m.warnungen, []);
+  const b = datei(2025, { zeilen: [fx('20240310', 5, .5, { reportDate: '20250130' })], usd: 15 });
+  assert.equal(erstelleModell([a, b], 2024).s.waehrung, m.s.waehrung); assert.deepEqual(erstelleModell([a, b], 2024).warnungen, []);
+});
+test('Dividenden: Steuer je Ausschüttung, Erstattung im Folgejahr', () => {
+  const a = datei(2025, { bar: [cash('Dividends', '20250301', 100, 'd'), cash('Withholding Tax', '20250301', -30, 'd')] }), b = datei(2026, { bar: [cash('Withholding Tax', '20250301', 20, 'd', { reportDate: '20260130' })] });
+  const z = d => { const m = erstelleModell(d, 2025); return [m.dividenden[0].einbehalten, m.dividenden[0].anrechenbar, m.s.anrechenbar]; };
+  assert.deepEqual(z([a]), [30, 15, 15]); assert.deepEqual(z([a, b]), [10, 10, 10]);
+});
+test('Unvollständige Unterlagen werden gemeldet', () => {
+  const w = (d, re) => assert.ok(erstelleModell(d, 2024).warnungen.some(x => re.test(x)));
+  w([datei(2024, { offen: { 1: 5 } })], /Aktienbestand/); w([datei(2024, { usd: 99, zeilen: [fx('20240105', 1, 1)] })], /Guthaben/);
+  w([datei(2024, { offen: { 5: 5 }, aktionen: [ca('20240301', 'XX', 5, 'Z', 5, 'q')] })], /nicht eingeordnet/);
+  assert.throws(() => erstelleModell([datei(2024)], 2023), /keine Flex-Query/);
+  assert.equal(erstelleModell([datei(2024, { bis: '0930' })], 2024).vollstaendig, false);
+});

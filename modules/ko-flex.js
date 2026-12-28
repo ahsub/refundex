@@ -880,7 +880,7 @@ export function berechneAnrechenbareQst(buchungen, jahr) {
     einbehalten += e.qst;
     if (!e.jahr) unbekannt.add(`${e.symbol} (Steuer ohne zugehörige Dividende)`);
     else if (satz === undefined) unbekannt.add(`${e.symbol} (Land ${land || 'unbekannt'})`);
-    else anrechenbar += Math.max(0, Math.min(e.qst, e.div * satz));
+    else anrechenbar += e.anrechenbar = Math.max(0, Math.min(e.qst, e.div * satz));
   }
   return { einbehalten: round2(einbehalten), anrechenbar: round2(anrechenbar), unbekannt: [...unbekannt], jeErtrag: je };
 }
