@@ -80,7 +80,7 @@ Refundex und UnderlyingIQ sind **zwei Module einer gemeinsamen Investment-Suite*
 | # | Stärke | Beleg |
 |---|---|---|
 | S1 | **Getesteter deterministischer Rechenkern** — Python-Engine v4 mit 99/99 pytest-Tests über sechs Testdateien (FIFO, Termingeschäfte, Verlusttöpfe, Vorabpauschale, Kapitalmaßnahmen) | `build_report.py` v4 |
-| S2 | **Echte Nischenkompetenz** — Drei-Töpfe-Architektur inkl. 20.000-€-Cap, Verlustvortrag, Projektions-Schicht für Gemeinschaftskonten: Tiefe, die generische Steuersoftware für IBKR-Daten nicht bietet | `verlusttoepfe.py`, `projiziereErgebnis()` |
+| S2 | **Echte Nischenkompetenz** — Verlustverrechnung nach JStG 2024 (allgemeiner Topf + Aktientopf), Verlustvortrag, Projektions-Schicht für Gemeinschaftskonten: Tiefe, die generische Steuersoftware für IBKR-Daten nicht bietet | `verlusttoepfe.py`, `projiziereErgebnis()` |
 | S3 | **Validierung gegen Realität** — Drei Jahre echte Depotdaten (2023–2025) gegen CapTrader-Steuerbescheinigungen abgeglichen | Sessions 06/2026 |
 | S4 | **Datenschutz als Architektur** — Browser-first, keine Depotdaten auf Servern; in der Zielgruppe ein hartes Kaufargument | kap.html |
 | S5 | **Suite-Synergie** — Hilfe-System, CDN-Muster, Worker-Stack und Arbeitsprotokoll mit UIQ geteilt; Entwicklungskosten amortisieren sich doppelt | refundex-docs |

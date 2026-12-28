@@ -2,11 +2,10 @@
 termingeschaefte.py — Refundex Termingeschäfte-Engine v1.0
 ===========================================================
 Gewinn-/Verlustermittlung aus Termingeschäften nach § 20 Abs. 2 Nr. 3 EStG.
-Ergebnis fließt in TOPF 3 — unterliegt der 20.000 EUR/Jahr-Verlustgrenze.
+Ergebnis fließt in den allgemeinen Topf (keine Verlustgrenze seit JStG 2024).
 
 Rechtsgrundlagen:
   § 20 Abs. 2 Nr. 3 EStG  — Termingeschäfte (Differenzausgleich)
-  § 20 Abs. 6 Satz 5 EStG — Verlustverrechnungsgrenze 20.000 EUR/Jahr
   BMF Rz. 36              — Futures: Erfassung bei Beendigung
 
 Was sind Termingeschäfte i.S. § 20 Abs. 2 Nr. 3?
@@ -261,11 +260,8 @@ def compute_termingeschaefte(
 # ─── CLI / Demo ──────────────────────────────────────────────────────────────
 
 if __name__ == '__main__':
-    XMLS = [
-        '/mnt/user-data/uploads/1782742593101_Steuerauswertung.xml',
-        '/mnt/user-data/uploads/1782742593100_Steuerauswertung-2.xml',
-        '/mnt/user-data/uploads/1782742593100_Steuerauswertung-3.xml',
-    ]
+    import sys
+    XMLS = sys.argv[1:]   # Aufruf: python termingeschaefte.py 2023.xml 2024.xml 2025.xml
     rep = compute_termingeschaefte(XMLS, '2025')
     print(f'\n══ Termingeschäfte 2025 ══')
     print(f'  Positionen realisiert: {len(rep.ergebnisse)}')
@@ -279,10 +275,10 @@ if __name__ == '__main__':
         print(f'  Verluste:  {rep.verluste:.2f} EUR')
         print(f'  Netto:     {rep.netto:+.2f} EUR  → Topf 3')
         if rep.cap_relevant:
-            print(f'  ⚠️  § 20 Abs. 6 Satz 5 Cap prüfen! Verluste > 0 → max 20.000 EUR/Jahr')
+            print('  → allgemeiner Topf, ohne Verlustgrenze')
     else:
         print('  Keine Termingeschäfte in 2025 (keine Long-Optionen, CFD oder Futures).')
-        print('  → Topf 3: 0,00 EUR — § 20 Abs. 6 Satz 5 Cap nicht relevant')
+        print('  → 0,00 EUR')
 
     if rep.warnungen:
         for w in rep.warnungen:

@@ -198,19 +198,18 @@
     <table>
       <thead><tr><th>KAP-Zeile</th><th>Inhalt</th><th>Datenquelle</th></tr></thead>
       <tbody>
-        <tr><td class="z">Z. 7</td><td>Kapitalerträge / Dividenden</td><td class="mono">Flex Cash Transactions</td></tr>
-        <tr><td class="z">Z. 8</td><td>Gewinne aus Aktienveräußerungen (FIFO)</td><td class="mono">Flex Trades · FifoPnlRealized</td></tr>
-        <tr><td class="z">Z. 9</td><td>Aktienverluste</td><td class="mono">Flex Trades · FifoPnlRealized</td></tr>
-        <tr><td class="z">Z. 12</td><td>Gewinne aus Options-/Termingeschäften, Stillhalterprämien</td><td class="mono">Flex Trades</td></tr>
-        <tr><td class="z">Z. 13</td><td>Verluste aus Termingeschäften (§20 Abs. 6 EStG)</td><td class="mono">Flex Trades</td></tr>
-        <tr><td class="z">Z. 14</td><td>Zinsen (EUR-/USD-Guthaben)</td><td class="mono">Flex Cash Transactions</td></tr>
-        <tr><td class="z">Z. 17</td><td>Freistellungsauftrag</td><td>Manuelle Angabe</td></tr>
+        <tr><td class="z">Z. 18</td><td>Zinsen und Wertpapierleihe</td><td class="mono">Flex Cash Transactions</td></tr>
+        <tr><td class="z">Z. 19</td><td>Ausländische Kapitalerträge: Saldo aus Dividenden, Optionen und Aktien</td><td class="mono">Flex Trades + Cash Transactions</td></tr>
+        <tr><td class="z">Z. 20</td><td>darin: Aktiengewinne (FIFO)</td><td class="mono">Flex Trades</td></tr>
+        <tr><td class="z">Z. 22</td><td>darin: Verluste ohne Aktienverluste</td><td class="mono">Flex Trades</td></tr>
+        <tr><td class="z">Z. 23</td><td>darin: Aktienverluste (FIFO)</td><td class="mono">Flex Trades</td></tr>
+        <tr><td class="z">Z. 17</td><td>Pauschbetrag, den andere Banken verbraucht haben</td><td class="mono">Manuelle Angabe</td></tr>
         <tr><td class="z">Z. 41</td><td>Anrechenbare ausländische Quellensteuer</td><td class="mono">Flex Cash Transactions</td></tr>
-        <tr><td class="z">Z. 9*</td><td>ETF-Vorabpauschale (§18 InvStG) inkl. Teilfreistellung</td><td>Kurseingabe + Flex-Ausschüttungen</td></tr>
+        <tr><td class="z">KAP-INV</td><td>ETF-Vorabpauschale (§18 InvStG) inkl. Teilfreistellung</td><td class="mono">Kurseingabe + Flex-Ausschüttungen</td></tr>
       </tbody>
     </table>
     <p class="dim">Dazu: automatische Erkennung von Gemeinschaftskonten mit korrekter 50/50-Aufteilung je Ehegatte,
-    Verlusttopf-Logik inkl. 20.000-€-Verrechnungsgrenze bei Termingeschäften, eine Übertragungs-Checkliste
+    Verlustverrechnung nach dem Stand des Jahressteuergesetzes 2024, eine Übertragungs-Checkliste
     für ELSTER/WISO und ein DOCX-Export als Beleg-Dokumentation fürs Finanzamt.</p>
   </section>
 
@@ -232,12 +231,12 @@
     <div class="step">
       <div class="num">2</div>
       <div class="body">
-        <strong class="t">Drei Sektionen mit diesen Feldern aktivieren</strong>
-        <div class="code">Account Information:  Name, AccountType<br>
-Trades:               FifoPnlRealized, FXRateToBase, CostBasis, OpenCloseIndicator,<br>
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;AssetClass, ISIN, Multiplier, Put/Call, Strike, Expiry<br>
-Cash Transactions:    Dividenden, Quellensteuer (WHT), Zinsen</div>
-        <p>Format: <b>CSV</b>. Zeitraum: beim Abruf jeweils das gewünschte <b>Steuerjahr (1.1.–31.12.)</b> wählen.
+        <strong class="t">Sektionen aktivieren, jeweils mit allen Feldern</strong>
+        <div class="code">Account Information · Trades (Executions) · Cash Transactions (Detail + Summary)<br>
+Statement of Funds (Basiswährung + Währungen) · Corporate Actions<br>
+Options Exercises, Assignments and Expirations · Open Positions</div>
+        <p>Format: <b>XML</b>. Zeitraum: je Kalenderjahr eine Datei, ab Depoteröffnung. Für die endgültige
+        Quellensteuer auch das Folgejahr laden.
         Details mit Screenshots: Hilfe-Modul <a href="kap.html">„Flex Query einrichten"</a> in der App (❓-Button).</p>
       </div>
     </div>

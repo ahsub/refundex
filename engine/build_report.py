@@ -8,21 +8,14 @@ Integriert: fifo_fx.py (FX-FIFO) + kapmassnm.py (Kapitalmaßnahmen)
 import sys, xml.etree.ElementTree as ET, json, os
 from collections import defaultdict
 from datetime import datetime
-sys.path.insert(0, '/home/claude')
+from config import XML_PFADE, STEUERJAHR, KONTO_ID, OUTPUT_DIR, DBA_SAETZE
+from neuberechnung import berechne, stufe
 from fifo_fx import fx_fifo_from_lines
 from kapmassnm import compute_kapmassnm
-from verlusttoepfe import KapitaleinkunfteInput, berechne_verlusttoepfe, VerlustvortragState
-from aktien_fifo import compute_aktien_fifo
-from termingeschaefte import compute_termingeschaefte
 
 # ── Konfiguration ─────────────────────────────────────────────────────────────
-XMLS = [
-    '/mnt/user-data/uploads/1782742593101_Steuerauswertung.xml',
-    '/mnt/user-data/uploads/1782742593100_Steuerauswertung-2.xml',
-    '/mnt/user-data/uploads/1782742593100_Steuerauswertung-3.xml',
-]
-STEUERJAHR = 2025
-KONTO      = 'U12074449'
+XMLS       = [p for p in XML_PFADE if os.path.exists(p)]
+KONTO      = KONTO_ID or ET.parse(XMLS[-1]).getroot().find('.//FlexStatement').get('accountId')
 NOW        = datetime.now().strftime('%d.%m.%Y, %H:%M Uhr')
 
 # ── Daten laden ───────────────────────────────────────────────────────────────
@@ -31,15 +24,16 @@ def load(path):
     s    = root.find('.//FlexStatement')
     return s.findall('.//StatementOfFundsLine'), s.findall('.//OpenPosition')
 
-all_lines = []
-pos24 = []; pos25 = []
-for i, p in enumerate(XMLS):
+all_lines = []; pos24 = []; pos25 = []
+for p in XMLS:
     lns, pos = load(p)
     all_lines.extend(lns)
-    if i == 1: pos24 = pos
-    if i == 2: pos25 = pos
+    ende = ET.parse(p).getroot().find('.//FlexStatement').get('toDate', '')[:4]
+    if ende == str(STEUERJAHR - 1): pos24 = pos
+    if ende == str(STEUERJAHR):     pos25 = pos
 
-lines25 = [l for l in all_lines if l.get('date','').startswith('2025')]
+# Nur Basiswährungs-Zeilen: die Währungs-Zeilen enthalten EUR-Buchungen ein zweites Mal
+lines25 = [l for l in stufe(all_lines, 'BaseCurrency') if l.get('date','').startswith(str(STEUERJAHR))]
 
 # ── Hilfsfunktionen ───────────────────────────────────────────────────────────
 def fmt(v):
@@ -50,7 +44,7 @@ def numcell(v):
     return '0,00\u00a0EUR'
 CL  = {'US':'🇺🇸 USA','GB':'🇬🇧 Großbritannien','BR':'🇧🇷 Brasilien',
        'DK':'🇩🇰 Dänemark','SE':'🇸🇪 Schweden'}
-DBA = {'US':0.15,'BR':0.15,'DK':0.15,'GB':0.0}
+DBA = DBA_SAETZE
 
 # ── 1. Optionen / Stillhalter ─────────────────────────────────────────────────
 opt = defaultdict(lambda: {'p':0,'r':0,'desc':'','und':''})
@@ -63,8 +57,8 @@ for l in lines25:
     elif c == 'BUY': opt[s]['r'] += float(l.get('amount','0'))
 
 opt_items = sorted(opt.items(), key=lambda x: (x[1]['und'], x[1]['desc']))
-opt_g = sum(v['p']+v['r'] for v in opt.values() if v['p']+v['r'] >= 0)
-opt_v = sum(v['p']+v['r'] for v in opt.values() if v['p']+v['r'] <  0)
+opt_g = sum(v['p'] for v in opt.values())   # Einnahmen (Zufluss)
+opt_v = sum(v['r'] for v in opt.values())   # Glattstellungskosten
 opt_n = opt_g + opt_v
 
 # ── 2. Dividenden ─────────────────────────────────────────────────────────────
@@ -93,7 +87,7 @@ for l in lines25:
     elif c == 'DINT': sollzins += a
 
 # ── 4. FX-FIFO v1.1 ──────────────────────────────────────────────────────────
-fx_res = fx_fifo_from_lines(all_lines, str(STEUERJAHR))
+fx_res = fx_fifo_from_lines(stufe(all_lines, 'Currency'), str(STEUERJAHR))
 fx_g   = sum(r.gewinn_guthaben  for r in fx_res.values())
 fx_v   = sum(r.verlust_guthaben for r in fx_res.values())
 fx_n   = fx_g + fx_v
@@ -107,22 +101,11 @@ km_gl        = km_report.gesamt_gewinn + km_report.gesamt_verlust
 km_symbols   = {e.symbol for e in km_report.ergebnisse}
 
 # ── 6. KAP-Zeilen ─────────────────────────────────────────────────────────────
-akt = compute_aktien_fifo(XMLS, str(STEUERJAHR))
-ter = compute_termingeschaefte(XMLS, str(STEUERJAHR))
-_inp = KapitaleinkunfteInput(
-    steuerjahr=STEUERJAHR,
-    stillhalter_praemien=opt_g, stillhalter_glatt=opt_v,
-    dividenden=div_total, zinsen=zins, syep=syep,
-    fx_gewinne=fx_g, fx_verluste=fx_v,
-    km_sachausch=km_sachausch, km_gl=km_gl,
-    aktien_gewinne=akt.gewinne, aktien_verluste=akt.verluste,
-    termin_gewinne=ter.gewinne, termin_verluste=ter.verluste,
-    quellensteuer_anr=tax_anr, sollzinsen=sollzins,
-)
-_vt     = berechne_verlusttoepfe(_inp)
+# Rechenkern und Eingangsprüfung: neuberechnung.py
+_inp, _vt, FEHLER, HINWEISE = berechne(STEUERJAHR, XMLS)
 kap19   = _vt.kap_z19;  kap20 = _vt.kap_z20
 kap22   = _vt.kap_z22;  kap23 = _vt.kap_z23
-kap41   = _vt.kap_z41;  SPARER = _vt.sparer_einzel
+kap41   = _vt.kap_z41;  SPARER = 1000.0
 kap19_pos = _inp.topf1_brutto_positiv + max(0, km_sachausch)
 kap19_neg = _inp.topf1_brutto_negativ + min(0, km_gl)
 
@@ -296,7 +279,7 @@ HTML = f"""<!DOCTYPE html>
 <div class="cover">
   <h1>Steuerreport Kapitalerträge {STEUERJAHR}</h1>
   <div class="sub">Nachweis der steuerlichen Berechnungen · Interactive Brokers Depot</div>
-  <div class="sub">Basis: IBKR Flex Query XML (3 Dateien 2023–2025) · FIFO · EZB-Kurse</div>
+  <div class="sub">Basis: IBKR Flex Query XML ({len(XMLS)} Dateien) · FIFO · IBKR-Tageskurse</div>
   <span class="badge">Broker: Interactive Brokers &nbsp;·&nbsp; Konto: {KONTO}</span>
   <span class="badge" style="margin-left:8px">Erstellt: {NOW}</span>
 </div>
@@ -369,14 +352,16 @@ HTML = f"""<!DOCTYPE html>
 <div class="warn">
 <b>Methodenhinweis:</b> Die Berechnung basiert auf IBKR-integrierten FX-Kursen (fxRateToBase).
 BubbleTax verwendet EZB-Referenzkurse. Über ~300 Optionsprämien-Transaktionen summieren sich
-Kursdifferenzen zu ca. +{fmt(kap19 - 6450)}.
+kleinere Kursdifferenzen. Währungsergebnisse und Kapitalmaßnahmen sind in Zeile 19 enthalten,
+im PWC German Tax Report dagegen nicht.
+{''.join('<br><b>FEHLER:</b> ' + f for f in FEHLER)}{''.join('<br>Hinweis: ' + h for h in HINWEISE)}
 Für die endgültige Steuererklärung empfiehlt sich Abstimmung mit einem Steuerberater.
 </div>
 
 <!-- Sparer-Pauschbetrag -->
 <h3>1.1 Sparer-Pauschbetrag (§ 20 Abs. 9 EStG)</h3>
 <div class="warn">Interactive Brokers berücksichtigt den Sparer-Pauschbetrag <b>nicht automatisch</b>.
-Er ist in der Anlage KAP (Zeile 16) geltend zu machen.</div>
+Er ist in der Anlage KAP  geltend zu machen.</div>
 <table class="data">
 <thead><tr><th>Position</th><th class="num">Einzelkonto</th>
   <th class="num" id="th-gem" style="display:none">Gemeinschaftskonto (je Person)</th></tr></thead>
@@ -398,21 +383,13 @@ Er ist in der Anlage KAP (Zeile 16) geltend zu machen.</div>
 <table class="data"><tbody>
 <tr><td>Allgemeiner Verlustverrechnungstopf (§ 20 Abs. 6 Satz 3)</td>
     <td class="num"><input class="manual-input" type="text" placeholder="0,00 EUR"></td></tr>
-<tr><td>Termingeschäfte (§ 20 Abs. 6 Satz 5)</td>
-    <td class="num"><input class="manual-input" type="text" placeholder="0,00 EUR"></td></tr>
 <tr><td>Aktien (§ 20 Abs. 6 Satz 4)</td>
     <td class="num"><input class="manual-input" type="text" placeholder="0,00 EUR"></td></tr>
 </tbody></table>
 
-<!-- §20 Abs. 6 Satz 5 -->
-<h3>1.3 Termingeschäft-Verlustverrechnungsgrenze (§ 20 Abs. 6 Satz 5 EStG)</h3>
-<div class="info">
-<b>Ergebnis 2025: Kein Cap anwendbar.</b>
-Alle {len(opt)} Optionskontrakte sind Stillhaltergeschäfte (§ 20 Abs. 1 Nr. 11 EStG),
-<b>keine Termingeschäfte i.S.v. § 20 Abs. 6 Satz 5</b>.
-Long-Optionskäufe (§ 20 Abs. 2 Nr. 3) mit Verlusten wurden in 2025 nicht identifiziert.
-→ Verluste aus Stillhaltergeschäften sind vollständig im allgemeinen Verlustverrechnungstopf verrechenbar.
-</div>
+<h3>1.3 Verluste aus Termingeschäften</h3>
+<div class="info">Die Verlustgrenze von 20.000 EUR (§ 20 Abs. 6 Satz 5 EStG a. F.) ist durch das
+Jahressteuergesetz 2024 (BGBl. 2024 I Nr. 387) für alle offenen Fälle entfallen.</div>
 
 <!-- ══ 2. HERLEITUNG ══ -->
 <div class="page-break"></div>
@@ -455,8 +432,8 @@ IBKR-Kurse (fxRateToBase) statt EZB-Referenzkurse → geringe Abweichungen mögl
 <!-- ══ 3. STILLHALTER ══ -->
 <div class="page-break"></div>
 <h2 id="s3">3. Stillhaltergeschäfte (§ 20 Abs. 1 Nr. 11 EStG)</h2>
-<div class="info">Prämieneinnahme beim Zufluss steuerpflichtig. Rückkauf/Glattstellung = negative Einnahme (BMF Rn. 25).
-Verfall wertlos = kein zusätzlicher Steuertatbestand. Alle Kontrakte sind Stillhalter — kein Termingeschäft-Cap.</div>
+<div class="info">Prämieneinnahme beim Zufluss steuerpflichtig. Rückkauf/Glattstellung = Aufwand im Jahr der Zahlung.
+Verfall wertlos = kein zusätzlicher Steuertatbestand.</div>
 <table class="data">
 <thead><tr><th>Kontrakt</th><th class="num">Prämie</th>
   <th class="num">Rückkauf / Glattst.</th><th class="num">Nettoresultat</th></tr></thead>
@@ -614,7 +591,8 @@ function updateNames(){{
 </script>
 </body></html>"""
 
-OUT = '/mnt/user-data/outputs/Steuerreport_2025_U12074449_v4.html'
+os.makedirs(OUTPUT_DIR, exist_ok=True)
+OUT = os.path.join(OUTPUT_DIR, f'Steuerreport_{STEUERJAHR}.html')
 with open(OUT,'w',encoding='utf-8') as f:
     f.write(HTML)
 print(f'\n✅ Report gespeichert: {OUT}')

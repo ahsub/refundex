@@ -4,7 +4,7 @@
  * Erzeugt eine vollständige Trade-Auflistung mit FIFO-Los-Zuordnung
  * und tagesaktuellem Wechselkurs je Fremdwährungstransaktion —
  * strukturell an BubbleTax Anhang A.1 angelehnt (Referenzstandard,
- * PDF-Beispiel Axel 10.08.2026, Konto U12074449).
+ * PDF-Beispiel Axel 10.08.2026, Konto U1234567).
  *
  * WICHTIG — Abgrenzung zur bestehenden G&V-Berechnung:
  * Dieses Modul berechnet KEINE eigenen Gewinne/Verluste und ersetzt NICHT

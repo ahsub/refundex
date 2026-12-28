@@ -179,11 +179,8 @@ def fx_fifo_from_lines(all_lines, target_year: str) -> Dict[str, FxResult]:
 if __name__ == '__main__':
     import xml.etree.ElementTree as ET
 
-    XMLS = [
-        '/mnt/user-data/uploads/1782742593101_Steuerauswertung.xml',
-        '/mnt/user-data/uploads/1782742593100_Steuerauswertung-2.xml',
-        '/mnt/user-data/uploads/1782742593100_Steuerauswertung-3.xml',
-    ]
+    import sys
+    XMLS = sys.argv[1:]   # Aufruf: python fifo_fx.py 2023.xml 2024.xml 2025.xml
     TARGET = '2025'
 
     all_lines = []

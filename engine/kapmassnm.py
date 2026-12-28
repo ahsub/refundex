@@ -373,11 +373,8 @@ def compute_kapmassnm(xml_paths: List[str],
 # ─── CLI / Test ───────────────────────────────────────────────────────────────
 
 if __name__ == '__main__':
-    XMLS = [
-        '/mnt/user-data/uploads/1782742593101_Steuerauswertung.xml',
-        '/mnt/user-data/uploads/1782742593100_Steuerauswertung-2.xml',
-        '/mnt/user-data/uploads/1782742593100_Steuerauswertung-3.xml',
-    ]
+    import sys
+    XMLS = sys.argv[1:]   # Aufruf: python kapmassnm.py 2023.xml 2024.xml 2025.xml
 
     for year in ('2024', '2025'):
         report = compute_kapmassnm(XMLS, year)

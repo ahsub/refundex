@@ -244,7 +244,7 @@
         </div>
         <div class="field-group">
           <label class="field-label">Depot-Nr. (CapTrader)</label>
-          <input type="text" class="field-input" id="f-depot" placeholder="U12074449">
+          <input type="text" class="field-input" id="f-depot" placeholder="U1234567">
         </div>
         <div class="field-group">
           <label class="field-label">ABZ-Nummer (falls bekannt)</label>
@@ -770,7 +770,7 @@ function loadMetaCSV(event) {
       return;
     }
 
-    // Namen aufteilen: "Axel Hildebrand and Christa F Hildebrand"
+    // Namen aufteilen: "Max Muster and Erika Muster"
     const nameParts = name.split(/ and /i).map(n => n.trim().toUpperCase());
 
     if (nameParts[0]) setField('f-name',  nameParts[0]);

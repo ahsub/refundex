@@ -13,7 +13,7 @@
  *   Kein Wert wird durch KI generiert oder geschätzt.
  *   Fehlende Werte werden als MISSING gekennzeichnet, nie erfunden.
  *
- * Getestet gegen: U12074449 (CapTrader, Konten 2023–2025)
+ * Getestet gegen: U1234567 (CapTrader, Konten 2023–2025)
  *
  * Version: 1.0.0 — 2025-06-19
  */

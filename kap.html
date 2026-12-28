@@ -6,7 +6,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refundex — KAP-Assistent v140</title>
+<title>Refundex — KAP-Assistent v141</title>
 <style>
   :root {
     --bg:#0f1117; --bg2:#181c27; --bg3:#1e2333; --border:#2a3050;
@@ -308,7 +308,7 @@
       <button onclick="onTaxYearRefresh()" title="Neu berechnen" style="margin-left:0.4rem;padding:0.3rem 0.7rem;background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);cursor:pointer;font-size:13px">↺</button>
     </div>
     <div class="setting-group">
-      <span class="setting-label">Freistellungsauftrag:</span>
+      <span class="setting-label">Pauschbetrag bei anderen Banken verbraucht:</span>
       <input type="text" class="setting-input" id="fsa" value="0" style="width:90px"> €
     </div>
     <div class="setting-group">
@@ -351,13 +351,13 @@
 
     <!-- ÜBERSICHT KACHELN -->
     <div class="section">
-      <div class="section-title">Kapitalerträge 2024 — Übersicht <span class="kap-ref">Anlage KAP</span></div>
+      <div class="section-title">Kapitalerträge — Übersicht <span class="kap-ref">Anlage KAP</span></div>
       <div class="kap-grid">
         <div class="kap-card highlight">
           <div class="kc-label">Dividenden (brutto)</div>
           <div class="kc-value green" id="ov-div">—</div>
           <div class="kc-sub" id="ov-div-sub"></div>
-          <div class="kc-zeile">KAP Zeile 7</div>
+          <div class="kc-zeile">KAP Zeile 19 (enthalten)</div>
         </div>
         <div class="kap-card">
           <div class="kc-label">Anrechenbare Quellensteuer</div>
@@ -369,19 +369,19 @@
           <div class="kc-label">Zinserträge</div>
           <div class="kc-value green" id="ov-zins">—</div>
           <div class="kc-sub">Guthabenzinsen CapTrader</div>
-          <div class="kc-zeile">KAP Zeile 14</div>
+          <div class="kc-zeile">KAP Zeile 18</div>
         </div>
         <div class="kap-card" id="opt-card">
-          <div class="kc-label">Termingeschäfte Saldo (§20 Abs.6)</div>
+          <div class="kc-label">Optionen Saldo</div>
           <div class="kc-value" id="ov-opt">—</div>
           <div class="kc-sub" id="ov-opt-sub"></div>
-          <div class="kc-zeile">KAP Zeile 12/13</div>
+          <div class="kc-zeile">KAP Zeile 19, Verluste Zeile 22</div>
         </div>
         <div class="kap-card" id="aktien-card">
           <div class="kc-label">Aktiengewinne/-verluste</div>
           <div class="kc-value" id="ov-aktien">—</div>
           <div class="kc-sub" id="ov-aktien-sub"></div>
-          <div class="kc-zeile">KAP Zeile 8/9</div>
+          <div class="kc-zeile">KAP Zeile 19, davon 20 / 23</div>
         </div>
         <div class="kap-card" id="fx-card">
           <div class="kc-label">Devisengewinne (Anlage SO)</div>
@@ -400,6 +400,7 @@
           <div class="topf-name" style="color:var(--accent)">Topf 1 — Allgemein</div>
           <div class="topf-row"><span>Dividenden</span><span class="val pos" id="t1-div">—</span></div>
           <div class="topf-row"><span>Zinsen</span><span class="val pos" id="t1-zins">—</span></div>
+          <div class="topf-row"><span>Optionen (Saldo)</span><span class="val" id="t1-opt">—</span></div>
           <div class="topf-row"><span>Saldo</span><span class="val" id="t1-saldo">—</span></div>
         </div>
         <div class="topf">
@@ -409,10 +410,9 @@
           <div class="topf-row"><span>Saldo</span><span class="val" id="t2-saldo">—</span></div>
         </div>
         <div class="topf" id="topf3">
-          <div class="topf-name" style="color:var(--amber)">Topf 3 — Termingeschäfte §20 Abs.6</div>
+          <div class="topf-name" style="color:var(--amber)">Optionen — Teil von Topf 1</div>
           <div class="topf-row"><span>Prämieneinnahmen</span><span class="val pos" id="t3-gain">—</span></div>
           <div class="topf-row"><span>Verluste</span><span class="val neg" id="t3-loss">—</span></div>
-          <div class="topf-row"><span>Verrechenbar</span><span class="val warn" id="t3-verr">—</span></div>
           <div class="topf-row"><span>Saldo</span><span class="val" id="t3-saldo">—</span></div>
         </div>
       </div>
@@ -423,10 +423,9 @@
       <div class="hinweis warn">
         <span>⚠️</span>
         <div>
-          <strong>§20 Abs. 6 Satz 5 EStG — Termingeschäfte Verlustbeschränkung:</strong><br>
-          Verluste aus Termingeschäften (Optionen) dürfen nur mit Gewinnen aus Termingeschäften verrechnet werden,
-          darüber hinaus max. <strong>€20.000</strong> mit anderen Kapitaleinkünften.
-          Überschreitende Verluste werden in das Folgejahr vorgetragen.
+          <strong>Verluste aus Optionen:</strong><br>
+          Die frühere Grenze von 20.000 € (§ 20 Abs. 6 Satz 5 EStG a. F.) ist seit dem Jahressteuergesetz 2024 für alle
+          offenen Fälle entfallen. Die Verluste werden mit den übrigen Kapitalerträgen verrechnet.
           <span id="para20-detail"></span>
         </div>
       </div>
@@ -447,7 +446,7 @@
       <div class="hinweis info">
         <span>ℹ️</span>
         <span>Alle Werte basieren auf den hochgeladenen Broker-Daten (IBKR Flex Query) — keine KI-generierten Zahlen.
-        USD-Beträge wurden mit EZB-Jahresdurchschnittskurs umgerechnet (Schätzung, ~).
+        Mit ~ markierte Beträge sind Schätzungen mit Jahresdurchschnittskurs.
         Berechnungsergebnisse ohne Gewähr — vor Eintrag in die Steuererklärung zwingend gegen die offizielle Jahressteuerbescheinigung Ihres Brokers (CapTrader, Lynx) abgleichen. Maßgeblich sind allein die offiziellen Belege.</span>
       </div>
 
@@ -627,7 +626,7 @@
           </div>
           <div>
             <label style="font-size:11px;color:var(--muted);display:block;margin-bottom:3px">Konto-ID</label>
-            <input id="prof-account-id" type="text" placeholder="z.B. U12074449"
+            <input id="prof-account-id" type="text" placeholder="z.B. U1234567"
               style="width:100%;font-size:12px;padding:5px 8px;background:var(--bg2);
                      border:1px solid var(--border);color:var(--text);border-radius:4px;box-sizing:border-box">
           </div>
@@ -20953,464 +20952,6 @@ if (!window.docx.Packer && typeof Packer !== 'undefined') {
 console.log('docx.Packer verfügbar:', typeof window.docx?.Packer);
 </script>
 <script>
-window._docxGeneratorCode = `/**
- * Refundex KAP-Assistent — DOCX Begleitdokument Generator
- * Erzeugt ein druckfertiges Begleitschreiben für das Finanzamt
- * mit Erläuterungen zu den einzelnen Anlage KAP Positionen.
- *
- * Wird als Base64-String an den Browser zurückgegeben und dort
- * als Download angeboten.
- */
-
-const {
-  Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell,
-  AlignmentType, HeadingLevel, BorderStyle, WidthType, ShadingType,
-  LevelFormat, PageNumber, NumberFormat, Footer, Header,
-} = require('docx');
-const fs = require('fs');
-
-// Daten aus Kommandozeile
-const dataArg = process.argv[2];
-const data = JSON.parse(dataArg);
-
-// ── HILFSFUNKTIONEN ──────────────────────────────────────────
-
-function fmt(n) {
-  if (n == null || isNaN(n)) return '0,00 €';
-  return Math.abs(n).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
-}
-
-function fmtSigned(n) {
-  if (n == null || isNaN(n)) return '0,00 €';
-  const sign = n < 0 ? '–' : '+';
-  return sign + ' ' + fmt(n);
-}
-
-const border = { style: BorderStyle.SINGLE, size: 1, color: 'CCCCCC' };
-const borders = { top: border, bottom: border, left: border, right: border };
-const borderNone = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
-const bordersNone = { top: borderNone, bottom: borderNone, left: borderNone, right: borderNone };
-
-function cell(text, opts = {}) {
-  return new TableCell({
-    borders: opts.noBorder ? bordersNone : borders,
-    width: { size: opts.width || 4500, type: WidthType.DXA },
-    shading: opts.fill ? { fill: opts.fill, type: ShadingType.CLEAR } : undefined,
-    margins: { top: 80, bottom: 80, left: 120, right: 120 },
-    verticalAlign: opts.vAlign || 'center',
-    children: [new Paragraph({
-      alignment: opts.align || AlignmentType.LEFT,
-      children: [new TextRun({
-        text: String(text),
-        bold: opts.bold || false,
-        size: opts.size || 20,
-        color: opts.color || '000000',
-        font: 'Arial',
-      })],
-    })],
-  });
-}
-
-function heading1(text) {
-  return new Paragraph({
-    heading: HeadingLevel.HEADING_1,
-    spacing: { before: 320, after: 160 },
-    children: [new TextRun({ text, font: 'Arial', size: 28, bold: true, color: '1F3864' })],
-  });
-}
-
-function heading2(text) {
-  return new Paragraph({
-    heading: HeadingLevel.HEADING_2,
-    spacing: { before: 240, after: 120 },
-    children: [new TextRun({ text, font: 'Arial', size: 24, bold: true, color: '2E75B6' })],
-  });
-}
-
-function para(text, opts = {}) {
-  return new Paragraph({
-    spacing: { before: opts.before || 80, after: opts.after || 80 },
-    alignment: opts.align || AlignmentType.LEFT,
-    children: [new TextRun({
-      text,
-      font: 'Arial',
-      size: opts.size || 20,
-      bold: opts.bold || false,
-      color: opts.color || '000000',
-      italics: opts.italic || false,
-    })],
-  });
-}
-
-function divider() {
-  return new Paragraph({
-    spacing: { before: 120, after: 120 },
-    border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: '2E75B6', space: 1 } },
-    children: [],
-  });
-}
-
-function bullet(text) {
-  return new Paragraph({
-    numbering: { reference: 'bullets', level: 0 },
-    spacing: { before: 40, after: 40 },
-    children: [new TextRun({ text, font: 'Arial', size: 20 })],
-  });
-}
-
-// ── KAP-TABELLE ──────────────────────────────────────────────
-
-function kapTable(rows) {
-  return new Table({
-    width: { size: 9360, type: WidthType.DXA },
-    columnWidths: [1200, 5160, 3000],
-    rows: [
-      // Header
-      new TableRow({
-        tableHeader: true,
-        children: [
-          cell('Zeile', { bold: true, fill: 'D6E4F0', width: 1200, align: AlignmentType.CENTER }),
-          cell('Bezeichnung', { bold: true, fill: 'D6E4F0', width: 5160 }),
-          cell('Betrag', { bold: true, fill: 'D6E4F0', width: 3000, align: AlignmentType.RIGHT }),
-        ],
-      }),
-      ...rows.map(r => {
-        if (r.section) {
-          return new TableRow({
-            children: [
-              new TableCell({
-                borders,
-                columnSpan: 3,
-                width: { size: 9360, type: WidthType.DXA },
-                shading: { fill: 'EBF3FB', type: ShadingType.CLEAR },
-                margins: { top: 60, bottom: 60, left: 120, right: 120 },
-                children: [new Paragraph({
-                  children: [new TextRun({
-                    text: r.section, bold: true, font: 'Arial', size: 18, color: '1F3864',
-                  })],
-                })],
-              }),
-            ],
-          });
-        }
-        return new TableRow({
-          children: [
-            cell(\`Z. \${r.z}\`, { width: 1200, align: AlignmentType.CENTER, color: '2E75B6', bold: true }),
-            cell(r.text, { width: 5160 }),
-            cell(r.val, { width: 3000, align: AlignmentType.RIGHT, bold: r.bold || false, color: r.color || '000000' }),
-          ],
-        });
-      }),
-    ],
-  });
-}
-
-// ── HAUPTDOKUMENT ─────────────────────────────────────────────
-
-const {
-  kontoName, kontoNr, year, isJoint,
-  divEur, whtEur, zinsEur,
-  optGain, optLoss, optSaldo, optVortrag,
-  akGain, akLoss, akSaldo,
-  fxSaldo,
-  fsa,
-  divSource, fxSource,
-} = data;
-
-const shareLabel = isJoint ? ' (50%-Anteil je Ehegatte)' : '';
-const jointHinweis = isJoint
-  ? \`Das Konto \${kontoNr} ist ein Gemeinschaftskonto (Oder-Konto). Die Kapitalerträge werden gemäß § 20 EStG je zur Hälfte (50%) jedem Ehegatten zugerechnet. Jeder Ehegatte hat eine separate Anlage KAP einzureichen.\`
-  : '';
-
-const today = new Date().toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
-const ehegatten = kontoName.split(/ AND /i).map(n => n.trim());
-
-const doc = new Document({
-  numbering: {
-    config: [{
-      reference: 'bullets',
-      levels: [{
-        level: 0, format: LevelFormat.BULLET, text: '•', alignment: AlignmentType.LEFT,
-        style: { paragraph: { indent: { left: 720, hanging: 360 } } },
-      }],
-    }],
-  },
-  styles: {
-    default: {
-      document: { run: { font: 'Arial', size: 20 } },
-    },
-    paragraphStyles: [
-      {
-        id: 'Heading1', name: 'Heading 1', basedOn: 'Normal', next: 'Normal', quickFormat: true,
-        run: { size: 28, bold: true, font: 'Arial', color: '1F3864' },
-        paragraph: { spacing: { before: 320, after: 160 }, outlineLevel: 0 },
-      },
-      {
-        id: 'Heading2', name: 'Heading 2', basedOn: 'Normal', next: 'Normal', quickFormat: true,
-        run: { size: 24, bold: true, font: 'Arial', color: '2E75B6' },
-        paragraph: { spacing: { before: 240, after: 120 }, outlineLevel: 1 },
-      },
-    ],
-  },
-  sections: [{
-    properties: {
-      page: {
-        size: { width: 11906, height: 16838 },
-        margin: { top: 1440, right: 1134, bottom: 1134, left: 1701 },
-      },
-    },
-    headers: {
-      default: new Header({
-        children: [
-          new Paragraph({
-            alignment: AlignmentType.RIGHT,
-            spacing: { after: 0 },
-            border: { bottom: { style: BorderStyle.SINGLE, size: 4, color: '2E75B6', space: 1 } },
-            children: [
-              new TextRun({ text: \`Refundex KAP-Assistent · \${kontoName} · Depot \${kontoNr}\`, font: 'Arial', size: 16, color: '7F7F7F' }),
-            ],
-          }),
-        ],
-      }),
-    },
-    footers: {
-      default: new Footer({
-        children: [
-          new Paragraph({
-            alignment: AlignmentType.CENTER,
-            border: { top: { style: BorderStyle.SINGLE, size: 4, color: 'CCCCCC', space: 1 } },
-            spacing: { before: 80 },
-            children: [
-              new TextRun({ text: \`Erstellt mit Refundex · ahsub/refundex · \${today} · Kein Steuerrat — Angaben ohne Gewähr\`, font: 'Arial', size: 16, color: '7F7F7F' }),
-            ],
-          }),
-        ],
-      }),
-    },
-    children: [
-
-      // ── DECKBLATT-BEREICH ──────────────────────────────────
-      new Paragraph({
-        spacing: { before: 0, after: 80 },
-        children: [new TextRun({ text: 'Begleitdokument zur Steuererklärung', font: 'Arial', size: 36, bold: true, color: '1F3864' })],
-      }),
-      new Paragraph({
-        spacing: { before: 0, after: 40 },
-        children: [new TextRun({ text: \`Kapitalerträge aus Depot \${kontoNr} · Steuerjahr \${year}\`, font: 'Arial', size: 24, color: '2E75B6' })],
-      }),
-      new Paragraph({
-        spacing: { before: 0, after: 200 },
-        children: [new TextRun({ text: \`Kontoinhaber: \${kontoName} · Erstellt: \${today}\`, font: 'Arial', size: 20, color: '7F7F7F' })],
-      }),
-
-      divider(),
-
-      // ── ABSCHNITT 1: ZWECK ────────────────────────────────
-      heading1('1. Zweck dieses Dokuments'),
-      para(
-        \`Dieses Dokument erläutert die Kapitalerträge aus dem CapTrader/IBKR-Depot \${kontoNr} \` +
-        \`für das Steuerjahr \${year} und dient als Begleitdokument zur Anlage KAP der Einkommensteuererklärung. \` +
-        \`Alle aufgeführten Beträge basieren auf den offiziellen CapTrader-Jahresauszügen \` +
-        \`\${(divSource && divSource!=='~' && divSource!=='(Jahresdurchschnitt)') ? 'und dem Dividendenbericht mit tagesgenauen EUR-Kursen' : 'mit EZB-Referenzkursen (Näherungswerte)'}. \` +
-        \`Die maßgeblichen Beträge sind der offiziellen CapTrader-Jahressteuerbescheinigung zu entnehmen.\`
-      ),
-
-      ...(isJoint ? [
-        para(''),
-        para(jointHinweis, { bold: false, color: '1F3864' }),
-        ...(ehegatten.length >= 2 ? [
-          para(\`Ehegatte 1: \${ehegatten[0]}\`, { bold: true }),
-          para(\`Ehegatte 2: \${ehegatten[1]}\`, { bold: true }),
-        ] : []),
-      ] : []),
-
-      divider(),
-
-      // ── ABSCHNITT 2: ANLAGE KAP ÜBERSICHT ────────────────
-      heading1('2. Anlage KAP — Vorausgefüllte Werte'),
-      para(\`Die folgenden Werte sind in die Anlage KAP\${isJoint ? ' (je Ehegatte separat)' : ''} einzutragen:\`),
-      para(''),
-
-      kapTable([
-        { section: 'A — Angaben zu Kapitalerträgen' },
-        {
-          z: '7', text: \`Kapitalerträge i.S.d. § 20 Abs. 1 Nr. 1–3 EStG (Dividenden)\${shareLabel}\`,
-          val: fmt(divEur) + ((!divSource || divSource==='~'||divSource==='(Jahresdurchschnitt)') ? '' : ''),
-          color: divEur > 0 ? '1a5e1a' : '000000',
-        },
-        {
-          z: '8', text: \`Gewinne aus der Veräußerung von Aktien\${shareLabel}\`,
-          val: akGain > 0 ? fmt(akGain) + '' : '0,00 €',
-          color: akGain > 0 ? '1a5e1a' : '7F7F7F',
-        },
-        {
-          z: '9', text: \`Verluste aus der Veräußerung von Aktien (ohne Verrechnung)\${shareLabel}\`,
-          val: akLoss < 0 ? '– ' + fmt(Math.abs(akLoss)) + '' : '0,00 €',
-          color: akLoss < 0 ? 'CC0000' : '7F7F7F',
-        },
-        {
-          z: '12', text: \`Gewinne aus Termingeschäften i.S.d. § 20 Abs. 2 Nr. 3 EStG (Optionsprämien)\${shareLabel}\`,
-          val: optGain > 0 ? fmt(optGain) + '' : '0,00 €',
-          color: optGain > 0 ? '1a5e1a' : '7F7F7F',
-        },
-        {
-          z: '13', text: \`Verluste aus Termingeschäften § 20 Abs. 6 Satz 5 EStG\${shareLabel}\`,
-          val: optLoss < 0 ? '– ' + fmt(Math.abs(optLoss)) + '' : '0,00 €',
-          color: optLoss < 0 ? 'CC0000' : '7F7F7F',
-        },
-        {
-          z: '14', text: \`Zinsen und sonstige Kapitalerträge\${shareLabel}\`,
-          val: fmt(zinsEur),
-          color: zinsEur > 0 ? '1a5e1a' : '7F7F7F',
-        },
-        { section: 'B — Freistellungsauftrag' },
-        {
-          z: '17', text: \`Freistellungsauftrag\${isJoint ? \` (\${fmt(fsa)} gesamt, \${fmt(fsa/2)} je Ehegatte)\` : \` (\${fmt(fsa)})\`}\`,
-          val: fmt(isJoint ? fsa / 2 : fsa),
-        },
-        { section: 'C — Anrechenbare Steuerabzugsbeträge' },
-        {
-          z: '41', text: \`Anrechenbare Kapitalertragsteuer (ausländische Quellensteuer)\${shareLabel}\`,
-          val: fmt(whtEur) + ((!divSource || divSource==='~'||divSource==='(Jahresdurchschnitt)') ? '' : ''),
-          color: whtEur > 0 ? '1a5e1a' : '7F7F7F', bold: true,
-        },
-      ]),
-
-      para(''),
-      para('~ = Wert basiert auf EZB-Jahresdurchschnittskurs (Näherungswert). Exakte EUR-Beträge aus der CapTrader-Jahressteuerbescheinigung verwenden.', { italic: true, color: '7F7F7F', size: 18 }),
-
-      divider(),
-
-      // ── ABSCHNITT 3: ERLÄUTERUNGEN ───────────────────────
-      heading1('3. Erläuterungen zu den einzelnen Positionen'),
-
-      heading2('Zeile 7 — Dividenden'),
-      para(
-        \`Dividenden aus in- und ausländischen Aktien, die im Steuerjahr \${year} dem Konto gutgeschrieben wurden. \` +
-        \`Die Beträge werden in der Handelswährung (USD/GBP) gezahlt und in EUR umgerechnet. \` +
-        (divSource === '(exakt)'
-          ? 'Die EUR-Beträge stammen aus dem offiziellen CapTrader-Dividendenbericht mit tagesgenauen Kursen.'
-          : 'Die EUR-Umrechnung erfolgte mit dem EZB-Jahresdurchschnittskurs 2024 (Näherungswert).')
-      ),
-
-      heading2('Zeile 12/13 — Termingeschäfte (Optionen)'),
-      para(
-        \`Gewinne und Verluste aus Optionsgeschäften (Covered Calls, Cash-Secured Puts). \` +
-        \`Gemäß § 20 Abs. 6 Satz 5 EStG dürfen Verluste aus Termingeschäften (Z. 13) nur mit \` +
-        \`Gewinnen aus Termingeschäften (Z. 12) sowie mit anderen Kapitalerträgen bis maximal \` +
-        \`20.000 € pro Kalenderjahr verrechnet werden.\`
-      ),
-
-      ...(optVortrag > 0 ? [
-        para(''),
-        para(
-          \`Hinweis Verlustvortrag: Nicht verrechenbare Verluste aus Termingeschäften in Höhe von \` +
-          \`\${fmt(optVortrag)} werden in das Steuerjahr \${parseInt(year)+1} vorgetragen. \` +
-          \`Diese sind in der Verlustfeststellungserklärung zu berücksichtigen.\`,
-          { color: 'CC6600', bold: true }
-        ),
-      ] : []),
-
-      heading2('Zeile 14 — Zinsen'),
-      para(
-        \`Guthabenzinsen auf das EUR- und USD-Guthaben bei CapTrader/IBKR. \` +
-        \`Besteuerung als Kapitalertrag gemäß § 20 Abs. 1 Nr. 7 EStG.\`
-      ),
-
-      heading2('Zeile 41 — Anrechenbare ausländische Quellensteuer'),
-      para(
-        \`Auf ausländische Dividenden einbehaltene Quellensteuer, die auf die deutsche \` +
-        \`Kapitalertragsteuer angerechnet werden kann. Gemäß DBA werden in der Regel max. 15% \` +
-        \`des Bruttodividendenbetrags angerechnet. Der Unterschiedsbetrag zwischen einbehaltener \` +
-        \`Quellensteuer und dem DBA-Satz kann ggf. im Ausland zurückgefordert werden \` +
-        \`(siehe Refundex-Dashboard).\`
-      ),
-
-      ...(fxSaldo !== 0 ? [
-        heading2('Anlage SO — Devisengewinne/-verluste'),
-        para(
-          \`Kursgewinne und -verluste aus der Haltung von Fremdwährungen (USD, GBP) \` +
-          \`im Depot. Diese sind als sonstige Einkünfte gemäß § 23 Abs. 1 Nr. 2 EStG zu erfassen \` +
-          \`(Anlage SO, Zeile 43ff.), sofern die Haltefrist unter einem Jahr liegt. \` +
-          \`Freigrenze: 600 € pro Veranlagungsjahr.\`
-        ),
-        para(''),
-        para(
-          \`FX-Saldo \${year}\${shareLabel}: \${fmtSigned(fxSaldo)} \` +
-          \`\${Math.abs(fxSaldo) > 600 ? '→ steuerpflichtig (über Freigrenze)' : '→ steuerfrei (unter Freigrenze 600 €)'}\`,
-          { bold: true, color: Math.abs(fxSaldo) > 600 ? 'CC0000' : '1a5e1a' }
-        ),
-      ] : []),
-
-      divider(),
-
-      // ── ABSCHNITT 4: CHECKLISTE ───────────────────────────
-      heading1('4. Checkliste — Eingabe in WISO Steuer / ELSTER'),
-
-      bullet(\`Anlage KAP aufrufen\${isJoint ? \` (für \${ehegatten[0]} und separat für \${ehegatten[1] || ehegatten[0]})\` : ''}\`),
-      bullet(\`Zeile 7: Dividenden \${fmt(divEur)}\${(!divSource || divSource==='~'||divSource==='(Jahresdurchschnitt)') ? '' : ''} eintragen\`),
-      ...(akGain > 0 || akLoss < 0 ? [
-        bullet(\`Zeile 8: Aktiengewinne \${fmt(akGain)} eintragen\`),
-        bullet(\`Zeile 9: Aktienverluste \${fmt(Math.abs(akLoss))} eintragen\`),
-      ] : []),
-      ...(optGain > 0 || optLoss < 0 ? [
-        bullet(\`Zeile 12: Optionsgewinne \${fmt(optGain)} eintragen\`),
-        bullet(\`Zeile 13: Optionsverluste \${fmt(Math.abs(optLoss))} eintragen (Termingeschäfte — separater Topf!)\`),
-      ] : []),
-      bullet(\`Zeile 14: Zinsen \${fmt(zinsEur)} eintragen\`),
-      bullet(\`Zeile 17: Freistellungsauftrag \${fmt(isJoint ? fsa/2 : fsa)} eintragen\`),
-      bullet(\`Zeile 41: Anrechenbare Quellensteuer \${fmt(whtEur)}\${(!divSource || divSource==='~'||divSource==='(Jahresdurchschnitt)') ? '' : ''} eintragen\`),
-      ...(Math.abs(fxSaldo) > 600 ? [
-        bullet(\`Anlage SO: Devisengewinne/-verluste \${fmtSigned(fxSaldo)} eintragen (über Freigrenze!)\`),
-      ] : [
-        bullet(\`Anlage SO: Devisensaldo \${fmtSigned(fxSaldo)} unter Freigrenze (600 €) — keine Eintragung erforderlich\`),
-      ]),
-      bullet(\`Alle Beträge gegen offizielle CapTrader-Jahressteuerbescheinigung abgleichen\`),
-      ...(optVortrag > 0 ? [
-        bullet(\`Verlustfeststellungserklärung: Termingeschäfte-Verlustvortrag \${fmt(optVortrag)} für \${parseInt(year)+1} beantragen\`),
-      ] : []),
-
-      divider(),
-
-      // ── ABSCHNITT 5: HINWEISE ─────────────────────────────
-      heading1('5. Rechtliche Hinweise'),
-      para(
-        \`Dieses Dokument wurde automatisiert erstellt und dient ausschließlich als Arbeitshilfe. \` +
-        \`Es ersetzt keine professionelle Steuerberatung. Alle Angaben sind ohne Gewähr. \` +
-        \`Maßgeblich sind die offiziellen Belege (CapTrader-Jahressteuerbescheinigung, Dividendenbericht) \` +
-        \`sowie die jeweils geltende Fassung des Einkommensteuergesetzes.\`,
-        { color: '7F7F7F', italic: true }
-      ),
-      para(''),
-      para(\`Erstellt mit: Refundex KAP-Assistent · ahsub.github.io/refundex/kap.html\`, { color: '7F7F7F', italic: true }),
-      para(\`Erstellungsdatum: \${today}\`, { color: '7F7F7F', italic: true }),
-
-    ],
-  }],
-});
-
-const JSZip = require('jszip');
-
-Packer.toBuffer(doc).then(async buffer => {
-  // Fix: fontTable Relationship hinzufügen (verhindert "corrupt" Fehler in Word)
-  try {
-    const zip = await JSZip.loadAsync(buffer);
-    const relsFile = 'word/_rels/document.xml.rels';
-    let rels = await zip.file(relsFile).async('string');
-    if (!rels.includes('fontTable')) {
-      rels = rels.replace('</Relationships>',
-        '  <Relationship Id="rId99" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/fontTable" Target="fontTable.xml"/>\\n</Relationships>');
-      zip.file(relsFile, rels);
-    }
-    const fixed = await zip.generateAsync({type:'nodebuffer', compression:'DEFLATE'});
-    process.stdout.write(fixed.toString('base64'));
-  } catch(e) {
-    // Fallback ohne Fix
-    process.stdout.write(buffer.toString('base64'));
-  }
-});
-// PATCH wird am Ende von Packer.toBuffer hinzugefügt (oben)
-`;
 </script>
 <script>
 
@@ -21539,10 +21080,16 @@ function updateFXStatus(text) {
   if (el) el.textContent = text;
 }
 function fmt(n, decimals=2) {
-  if (n == null || isNaN(n)) return '€0,00';
-  const abs = Math.abs(n);
-  const str = abs.toFixed(decimals).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-  return (n < 0 ? '-' : '') + '€' + str;
+  if (n == null || isNaN(n)) n = 0;
+  if (Math.abs(n) < 0.5 * 10 ** -decimals) n = 0;
+  return n.toLocaleString('de-DE', { minimumFractionDigits: decimals, maximumFractionDigits: decimals }) + ' €';
+}
+
+// Module liegen neben kap.html (Cloudflare Pages). Bei Doppelklick auf die lokale
+// Datei blockiert der Browser relative Module, dann Stand von GitHub (main).
+async function ladeModul(name) {
+  try { return await import(`./modules/${name}`); }
+  catch (e) { return await import(`https://cdn.jsdelivr.net/gh/ahsub/refundex@main/modules/${name}`); }
 }
 // ============================================================
 // DIVIDENDENBERICHT HTML PARSER
@@ -21861,8 +21408,11 @@ async function parsePWCpdf(arrayBuffer) {
   const warnings = [];
 
   // Metadaten
-  const nameLine = lines.find(l => l.startsWith('Name '));
-  const kontoName = nameLine ? nameLine.replace(/^Name\s+/, '').trim() : '';
+  // Bei Gemeinschaftskonten enthält das PDF je Inhaber einen eigenen Bericht mit
+  // dessen Hälfte. Intern wird mit 100 % des Kontos gerechnet, daher × Inhaberzahl.
+  const namen = [...new Set(lines.filter(l => /^Name\s+/.test(l)).map(l => l.replace(/^Name\s+/, '').trim()))].slice(0, 2);
+  const anteile = Math.max(1, namen.length);
+  const kontoName = namen.join(' AND ');
   const kontoLine = lines.find(l => /^Konto-ID\s+/.test(l));
   const kontoNr = kontoLine ? kontoLine.replace(/^Konto-ID\s+/, '').trim() : '';
   const yearMatch = lines.join(' ').match(/(\d{4})\s*Period/) ||
@@ -21881,31 +21431,29 @@ async function parsePWCpdf(arrayBuffer) {
   let line25 = val(25) ?? 0;
   const line7 = val(7) ?? 0;
 
-  // ── Bug-Erkennung: Line 21/24 fehlen im Summary (PWC-Report-Fehler,
-  //    gefunden Gegenprüfung 09.08.2026, 2025er Report) ─────────────
-  let usedFallback = false;
-  if (line21 === null || line24 === null) {
+  // "Total foreign-registered assets": Brutto, einbehalten, anrechenbar, netto
+  const ausl = lines.find(l => /^Total foreign-registered assets/.test(l));
+  const auslZ = ausl ? [...ausl.matchAll(/-?[\d,]+\.\d{2}/g)].map(m => parseFloat(m[0].replace(/,/g, ''))) : [];
+  const divJe = auslZ[0] || 0;
+  const whtJe = auslZ.length >= 4 ? auslZ[2] : 0;
+  if (auslZ.length && auslZ.length < 4) warnings.push('Anrechenbare Quellensteuer nicht erkannt — bitte im PDF prüfen (Total foreign-registered assets).');
+
+  // Bis 2024 eigene Zeilen 21/24 für Optionen. Ab 2025 sind beide im Formular
+  // entfallen: Kosten stehen in Zeile 22, die Einnahmen nur noch im Saldo Zeile 19.
+  const neuesFormular = line21 === null && line24 === null;
+  if (neuesFormular) {
+    line24 = line22;
+    line21 = round2(line19 - divJe - line20 + line23 + line22);
     const fb = fallbackFromTransactionList(lines);
-    if (fb) {
-      usedFallback = true;
-      if (line21 === null) {
-        line21 = fb.gains;
-        warnings.push(`Line 21 fehlte im PDF-Summary (bekannter PWC-Report-Fehler) — ` +
-          `aus Transaktionsliste rekonstruiert (${fb.nSell} "Sell to Open"-Buchungen, ${fb.gains.toFixed(2)} €).`);
-      }
-      if (line24 === null) {
-        line24 = fb.losses;
-        warnings.push(`Line 24 fehlte im PDF-Summary (bekannter PWC-Report-Fehler) — ` +
-          `aus Transaktionsliste rekonstruiert (${fb.nBuy} "Buy to Close"-Buchungen, ${fb.losses.toFixed(2)} €). ` +
-          `Hinweis: Line 22 zeigte diesen Wert evtl. unter falscher Bezeichnung an — bitte gegen PDF prüfen.`);
-      }
-    } else {
-      line21 = line21 ?? 0;
-      line24 = line24 ?? 0;
-      warnings.push('Line 21/24 fehlten im PDF-Summary und keine Transaktionsliste gefunden — ' +
-        'Werte auf 0 gesetzt. Bitte manuell im PDF prüfen.');
-    }
+    if (fb && (Math.abs(fb.gains - line21) > 5 || Math.abs(fb.losses - line24) > 5))
+      warnings.push(`Optionen: Summenblatt (${fmt(line21)} / ${fmt(line24)}) und Transaktionsliste (${fmt(fb.gains)} / ${fmt(fb.losses)}) weichen voneinander ab — bitte prüfen.`);
+  } else {
+    line21 = line21 ?? 0; line24 = line24 ?? 0;
+    const soll = round2(divJe + line20 - line23 + line21 - line24 - line22);
+    if (Math.abs(soll - line19) > 1) warnings.push(`Zeile 19 (${fmt(line19)}) lässt sich nicht aus den Einzelposten herleiten (${fmt(soll)}) — bitte prüfen.`);
   }
+  const fonds = lines.map(l => l.match(/^Line 8 Other Investment funds\s+(-?[\d,]+\.\d{2})$/)).find(Boolean);
+  const fondsJe = fonds ? parseFloat(fonds[1].replace(/,/g, '')) : 0;
 
   if (!kontoName) warnings.push('Kontoinhaber-Name nicht gefunden — bitte prüfen, ob es sich um einen PWC German Tax Report handelt.');
   if (!year) warnings.push('Steuerjahr nicht automatisch erkannt — bitte manuell eintragen.');
@@ -21913,12 +21461,13 @@ async function parsePWCpdf(arrayBuffer) {
   return {
     kontoName, kontoNr, year,
     line7, line18, line19, line20, line21, line22, line23, line24, line25,
-    optGain: line21,
-    optLoss: -Math.abs(line24),
-    zinsenEur: line18,
-    divBrutto: line19,
+    anteile, whtJe, divJe,
+    // ab hier 100 % des Kontos
+    divBrutto: divJe * anteile, creditableWht: whtJe * anteile, zinsenEur: line18 * anteile,
+    optGain: line21 * anteile, optLoss: -line24 * anteile,
+    akGain: line20 * anteile, akLoss: -line23 * anteile, sonstVerlust: neuesFormular ? 0 : line22 * anteile,
+    kapInv8: fondsJe * anteile,
     warnings,
-    usedFallback,
     source: 'pwc_pdf_deterministic',
   };
 }
@@ -21931,12 +21480,15 @@ function showPdfConfirmDialog(data, fileName, statusEl) {
     ['Kontoinhaber', data.kontoName || '—'],
     ['Konto-ID', data.kontoNr || '—'],
     ['Steuerjahr', data.year || '—'],
-    ['Line 18 (German capital income)', data.line18.toFixed(2) + ' €'],
-    ['Line 19 (Foreign capital income)', data.line19.toFixed(2) + ' €'],
-    ['Line 20 (Aktiengewinne)', data.line20.toFixed(2) + ' €'],
-    ['Line 21 (Gewinne Termingeschäfte)' + (data.usedFallback ? ' ⚠️' : ''), data.line21.toFixed(2) + ' €'],
-    ['Line 22 (Verluste sonst. Kapitalanlagen)', data.line22.toFixed(2) + ' €'],
-    ['Line 24 (Verluste Termingeschäfte)' + (data.usedFallback ? ' ⚠️' : ''), data.line24.toFixed(2) + ' €'],
+    ['Berichte im PDF', data.anteile > 1 ? data.anteile + ' (je Inhaber die Hälfte)' : '1'],
+    ['Zeile 18 · Zinsen' + (data.anteile > 1 ? ' (je Inhaber)' : ''), fmt(data.line18)],
+    ['Zeile 19 · Ausländische Kapitalerträge', fmt(data.line19)],
+    ['  davon Dividenden', fmt(data.divJe)],
+    ['  davon Einnahmen aus Optionen', fmt(data.line21)],
+    ['Zeile 20 · Aktiengewinne', fmt(data.line20)],
+    ['Zeile 22 · Verluste ohne Aktien', fmt(data.line22)],
+    ['Zeile 23 · Aktienverluste', fmt(data.line23)],
+    ['Zeile 41 · Anrechenbare Quellensteuer', fmt(data.whtJe)],
   ];
 
   const overlay = document.createElement('div');
@@ -21969,6 +21521,9 @@ function showPdfConfirmDialog(data, fileName, statusEl) {
   overlay.querySelector('#pdf-confirm-ok').onclick = () => {
     overlay.remove();
     pdfData = data;
+    const at = document.getElementById('account-type');
+    if (at) at.value = data.anteile > 1 ? 'joint' : 'single';
+    window._csvKontoName = data.kontoName || window._csvKontoName;
     if (data.year) document.getElementById('tax-year').value = data.year;
     statusEl.textContent = `✅ ${fileName} · bestätigt`;
     statusEl.style.color = 'var(--green)';
@@ -22128,6 +21683,20 @@ function splitLine(line) {
 // ============================================================
 // BERECHNUNG
 // ============================================================
+// Quellensteuer-Buchungen aller geladenen Jahre sammeln: Erstattungen für 2025
+// stehen erst in der Datei für 2026.
+const qstAlle = new Map();
+function sammleQst(result) {
+  for (const b of result?.qstBuchungen || [])
+    qstAlle.set([b.datum, b.gebucht, b.symbol, b.steuer, b.text, b.eur.toFixed(4)].join('|'), b);
+  for (const jahr of Object.keys(flexYearlyResults)) {
+    const yr = flexYearlyResults[jahr];
+    if (yr.divWhtEur === undefined || !window.koFlex?.berechneAnrechenbareQst) continue;
+    const q = window.koFlex.berechneAnrechenbareQst([...qstAlle.values()], jahr);
+    yr.divWhtEur = yr.z41_quellensteuer = q.anrechenbar; yr.qstUnbekannt = q.unbekannt;
+  }
+}
+
 // ── FLEX QUERY CSV UPLOAD ─────────────────────────────────────
 async function onFileFlex(event) {
   const files = Array.from(event.target.files || []);
@@ -22140,7 +21709,7 @@ async function onFileFlex(event) {
 
   try {
     if (!window.koFlex) {
-      const mod = await import('https://cdn.jsdelivr.net/gh/ahsub/refundex@1e4dc47d/modules/ko-flex.js');
+      const mod = await ladeModul('ko-flex.js');
       window.koFlex = mod;
     }
 
@@ -22187,7 +21756,8 @@ async function onFileFlex(event) {
         if (data.z7_dividenden !== undefined) isCash = true;
       }
       totalTrades += result.trades?.length || 0;
-      totalDivs   += result.cashTransactions?.dividenden?.length || 0;
+      totalDivs   += result.cashTransactions?.dividenden?.length || (result.qstBuchungen || []).filter(b => !b.steuer).length;
+      sammleQst(result);
 
       // Trade-Detail-Report (2.16, 10.08.2026): Einzeltransaktionen + Dividenden
       // ALLER hochgeladenen Dateien global akkumulieren (mehrjährige FIFO-Lot-
@@ -22249,7 +21819,7 @@ async function onFileFlex(event) {
 
     // Modus-A-Badge (Dual-Mode-Strategie 08.08.2026)
     { const el = document.getElementById('flex-mode-badge');
-      if (el) { el.innerHTML = '📊 <strong>Cash-Flow-Ansicht</strong> — Z.21/Z.24 nach §20 EStG Cash-Basis (Δ&nbsp;0,01&nbsp;EUR vs.&nbsp;PWC&nbsp;2024). Für Steuererklärung bitte PWC German Tax Report als Referenz nutzen.'; el.style.display='block'; } }
+      if (el) { el.innerHTML = '📊 <strong>Cash-Flow-Ansicht</strong> — Optionen nach Zufluss und Zahlung (§ 20 EStG). Für Steuererklärung bitte PWC German Tax Report als Referenz nutzen.'; el.style.display='block'; } }
 
     // Cash Transactions
     if (isCash) {
@@ -22341,10 +21911,10 @@ async function onFileFlex(event) {
       const otherYrsBanner = allLoadedYears.filter(y => y !== String(year));
       banner.innerHTML = `
         <strong>📈 Flex Query ${year}</strong>
-        ${isCash?`<span style="margin-left:0.8rem">Div: <strong style="color:var(--green)">€${(yr.z7_dividenden||0).toFixed(2)}</strong></span>`:''}
-        <span style="margin-left:0.8rem">Aktien: <strong style="color:var(--green)">€${(yr.stkGainEur||0).toFixed(2)}</strong></span>
-        <span style="margin-left:0.8rem">Optionen: <strong style="color:${optSaldo>=0?'var(--green)':'var(--red)'}">€${optSaldo.toFixed(2)}</strong></span>
-        ${isCash?`<span style="margin-left:0.8rem">Zinsen: <strong>€${(yr.z14_zinsen||0).toFixed(2)}</strong></span>`:''}
+        ${isCash?`<span style="margin-left:0.8rem">Div: <strong style="color:var(--green)">${fmt(yr.z7_dividenden||0)}</strong></span>`:''}
+        <span style="margin-left:0.8rem">Aktien: <strong style="color:var(--green)">${fmt(yr.stkGainEur||0)}</strong></span>
+        <span style="margin-left:0.8rem">Optionen: <strong style="color:${optSaldo>=0?'var(--green)':'var(--red)'}">${fmt(optSaldo)}</strong></span>
+        ${isCash?`<span style="margin-left:0.8rem">Zinsen: <strong>${fmt(yr.z14_zinsen||0)}</strong></span>`:''}
         <span style="margin-left:0.8rem;font-size:11px;color:var(--muted)">Aktien: FIFO-Nachrechnung · Optionen: Cash-Basis</span>
         ${otherYrsBanner.length > 0 ? `<span style="margin-left:0.8rem;font-size:11px;color:var(--muted)">· auch geladen: ${otherYrsBanner.join(', ')}</span>` : ''}
       `;
@@ -22406,7 +21976,7 @@ function loadFlexYearFile(targetYear) {
 
     try {
       if (!window.koFlex) {
-        const mod = await import('https://cdn.jsdelivr.net/gh/ahsub/refundex@1e4dc47d/modules/ko-flex.js');
+        const mod = await ladeModul('ko-flex.js');
         window.koFlex = mod;
       }
 
@@ -22439,6 +22009,7 @@ function loadFlexYearFile(targetYear) {
           }
         }
 
+        sammleQst(result);
         // Trade-Detail-Report (2.16): auch hier in globale Arrays akkumulieren (dedupe s. onFileFlex)
         if (Array.isArray(result.trades)) {
           const seen2 = new Set(flexAllTrades.map(t => t.tradeID || `${t.date}|${t.symbol}|${t.qty}|${t.price}`));
@@ -22540,10 +22111,10 @@ function applyFlexYear(year) {
     const otherYrs = allYrs.filter(y => y !== String(year));
     banner.innerHTML = `
       <strong>📈 Flex Query ${year}</strong>
-      ${isCash?`<span style="margin-left:0.8rem">Div: <strong style="color:var(--green)">€${(yr.z7_dividenden||0).toFixed(2)}</strong></span>`:''}
-      <span style="margin-left:0.8rem">Aktien: <strong style="color:var(--green)">€${(yr.stkGainEur||0).toFixed(2)}</strong></span>
-      <span style="margin-left:0.8rem">Optionen: <strong style="color:${optSaldo>=0?'var(--green)':'var(--red)'}">€${optSaldo.toFixed(2)}</strong></span>
-      ${isCash?`<span style="margin-left:0.8rem">Zinsen: <strong>€${(yr.z14_zinsen||0).toFixed(2)}</strong></span>`:''}
+      ${isCash?`<span style="margin-left:0.8rem">Div: <strong style="color:var(--green)">${fmt(yr.z7_dividenden||0)}</strong></span>`:''}
+      <span style="margin-left:0.8rem">Aktien: <strong style="color:var(--green)">${fmt(yr.stkGainEur||0)}</strong></span>
+      <span style="margin-left:0.8rem">Optionen: <strong style="color:${optSaldo>=0?'var(--green)':'var(--red)'}">${fmt(optSaldo)}</strong></span>
+      ${isCash?`<span style="margin-left:0.8rem">Zinsen: <strong>${fmt(yr.z14_zinsen||0)}</strong></span>`:''}
       <span style="margin-left:0.8rem;font-size:11px;color:var(--muted)">Aktien: FIFO-Nachrechnung · Optionen: Cash-Basis</span>
       ${otherYrs.length > 0 ? `<span style="margin-left:0.8rem;font-size:11px;color:var(--muted)">· auch geladen: ${otherYrs.join(', ')}</span>` : ''}
     `;
@@ -22586,33 +22157,11 @@ function recalculate() {
   const akSaldo  = round2(akGain  + akLoss);
   const optLossAbs = Math.abs(optLoss);
   const optGainAbs = optGain;
-
-  // §20 Abs.6 Verlustbeschränkung
-  const verrLimit    = 20000;
-  const verrechenbar = Math.min(optLossAbs, optGainAbs + verrLimit);
-  const vortrag      = Math.max(0, optLossAbs - verrechenbar);
-
-  // Anlage KAP Werte
-  const kapWerte = {
-    z7_div:         round2(divEur),
-    z8_aktienGain:  round2(Math.max(0, akGain)),
-    z9_aktienLoss:  round2(Math.abs(Math.min(0, akSaldo))),
-    z9_vorab:       round2(vorabpauschale),
-    z12_optGain:    round2(optGainAbs),
-    z13_optLoss:    round2(optLossAbs),
-    z14_zinsen:     round2(zinsEur),
-    z17_fsa:        round2(kap.fsa),
-    z41_wht:        round2(whtEur),
-    interest_wht:   round2(interestWhtEur||0),  // NEU (Punkt A): informativ, NICHT Z.41
-    opt_saldo:      round2(optSaldo),
-    opt_vortrag:    round2(vortrag),
-    ak_saldo:       round2(akSaldo),
-    fx_saldo:       round2(fxSaldo),
-  };
+  const kapWerte = kapZeilen(kap, year);
 
   const d = rawData;
   renderOverview(kapWerte, divEur, whtEur, zinsEur, optSaldo, optGainAbs, optLossAbs, akSaldo, akGain, akLoss, fxSaldo, divSource, fxSource, d);
-  renderToepfe(kapWerte, divEur, zinsEur, optGainAbs, optLossAbs, verrechenbar, optSaldo, akGain, akLoss, akSaldo, divSource, fxSource, d);
+  renderToepfe(kapWerte, divEur, zinsEur, optGainAbs, optLossAbs, optSaldo, akGain, akLoss, akSaldo, divSource, fxSource, d);
 
   const kontoName = window._csvKontoName
     || (d.kontoName?.includes(' AND ') ? d.kontoName : null)
@@ -22624,10 +22173,10 @@ function recalculate() {
 
   // ── Kirchensteuer-Ergebnisanzeige ──────────────────────────────────────────
   {
-    const stpfl = round2(kapWerte.z7_div + kapWerte.z14_zinsen
-                       + Math.max(0, kapWerte.z12_optGain + (-kapWerte.z13_optLoss))
-                       + Math.max(0, kapWerte.z8_aktienGain  + (-kapWerte.z9_aktienLoss))
-                       - kapWerte.z17_fsa);
+    // Allgemeine Verluste mindern auch Aktiengewinne, Aktienverluste nur Aktiengewinne
+    const aktien    = Math.max(0, kapWerte.z20 - kapWerte.z23);
+    const allgemein = kapWerte.z18 + kapWerte.z19 - kapWerte.z20 + kapWerte.z23;
+    const stpfl = round2(Math.max(0, allgemein + aktien) - Math.max(0, 1000 - kapWerte.z17));
     const kist = getKiStSummary(Math.max(0, stpfl));
     const el   = document.getElementById('kist-summary');
     if (el) {
@@ -22661,10 +22210,6 @@ function recalculate() {
   const hinweis = document.getElementById('para20-hinweis');
   if (optLossAbs > 0) {
     hinweis.style.display = 'block';
-    document.getElementById('para20-detail').innerHTML =
-      vortrag > 0
-        ? ` <strong>Vortrag ins Folgejahr: ${fmt(vortrag)}</strong>`
-        : ' Verluste vollständig verrechenbar.';
   } else {
     hinweis.style.display = 'none';
   }
@@ -22684,6 +22229,29 @@ function round2(n) { return Math.round(n * 100) / 100; }
 // PROJEKTIONS-SCHICHT — Gemini-Architektur
 // ============================================================
 
+// Zeilen der Anlage KAP für Depots ohne deutschen Steuerabzug (Auslandsbroker).
+// Zeile 19 ist der Saldo, 20/22/23 sind darin enthalten. Die Zeilen 7 ff. gelten
+// nur für Erträge MIT deutschem Steuerabzug und bleiben hier leer.
+function kapZeilen(kap, year) {
+  const alt = parseInt(year) <= 2024;   // bis 2024 eigene Zeilen 21 und 24
+  const optG = Math.abs(kap.optGain), optL = Math.abs(kap.optLoss), sonst = kap.sonstVerlust || 0;
+  return {
+    div: round2(kap.divEur),
+    z17: round2(kap.fsa),
+    z18: round2(kap.zinsEur),
+    z19: round2(kap.divEur + optG - optL - sonst + kap.akGain + kap.akLoss),
+    z20: round2(Math.max(0, kap.akGain)),
+    z21: alt ? round2(optG) : null,
+    z22: round2(alt ? sonst : optL + sonst),
+    z23: round2(Math.abs(Math.min(0, kap.akLoss))),
+    z24: alt ? round2(optL) : null,
+    z41: round2(kap.whtEur),
+    vorab: round2(kap.vorabpauschale), kapInv8: round2(kap.kapInv8 || 0),
+    interest_wht: round2(kap.interestWhtEur || 0),
+  };
+}
+const soFreigrenze = year => parseInt(year) >= 2024 ? 1000 : 600;   // § 23 Abs. 3 Satz 5 EStG
+
 // 1. Brutto-Berechnung: immer 100%, kein share, kein kontoTyp
 function calcKAP(d, year) {
   // Exakte EUR-Dividenden aus rawData.dividenden[] (EZB-Tageskurse)
@@ -22697,12 +22265,13 @@ function calcKAP(d, year) {
     _hasExactRates = _exactDivEur > 0;
   }
 
-  const _pdfDiv = pdfData ? (pdfData.line19||0)+(pdfData.line18||0) : 0;
+  // Bestätigter PWC-Report des gewählten Jahres hat Vorrang vor allen anderen Quellen
+  const P = pdfData && (!pdfData.year || String(pdfData.year) === String(year)) ? pdfData : null;
   const _fxExact = Object.keys(fxRateMap).length > 0;
 
   // Dividenden — Priorität: Flex Cash → PDF → EZB-Tageskurs → divData → NAV
-  const divEur = d.flexCash ? (d.divEurFlex||0)
-    : (_pdfDiv>0)                           ? _pdfDiv
+  const divEur = P ? P.divBrutto
+    : d.flexCash ? (d.divEurFlex||0)
     : (_hasExactRates && _exactDivEur>0)    ? _exactDivEur
     : divData                               ? divData.totalDivEur
     : toEur(d.divNAV,'USD',year);
@@ -22710,9 +22279,9 @@ function calcKAP(d, year) {
   // WHT-Priorität: Flex XML (divWhtEur, Divi/Zins getrennt, Punkt A 09.08.2026,
   // end-to-end gegen echte 2023-2025-Daten getestet) vor Flex Cash (z41_quellensteuer
   // mischt Divi- und Zins-QSt undifferenziert, methodisch ungenauer) vor PDF/EZB/NAV.
-  const whtEur = d.flexXml ? (d.divWhtEurFlex||0)
+  const whtEur = P ? P.creditableWht
+    : d.flexXml ? (d.divWhtEurFlex||0)
     : d.flexCash ? (d.whtEurFlex||0)
-    : (_pdfDiv>0)                           ? (pdfData.creditableWht||0)
     : (_hasExactRates && _exactWhtEur>0)    ? _exactWhtEur
     : divData                               ? divData.totalWhtEur
     : toEur(d.whtNAV,'USD',year);
@@ -22720,26 +22289,26 @@ function calcKAP(d, year) {
   // Zins-Quellensteuer separat (NICHT Z.41-relevant), nur informativ, nur bei Flex XML verfügbar
   const interestWhtEur = d.flexXml ? (d.interestWhtEurFlex||0) : 0;
 
-  const divSource = d.flexCash           ? '(IBKR exakt)'
-    : (_pdfDiv>0)                        ? '(exakt PDF)'
+  const divSource = P                    ? '(exakt PDF)'
+    : d.flexCash                         ? '(IBKR exakt)'
     : divData                            ? '(exakt)'
     : (_exactDivEur>0)                   ? (_fxExact ? '(EZB-Tageskurs)' : '(Jahresdurchschnitt)')
     : '~';
 
-  const zinsEur = d.flexCash ? (d.zinsenFlex||0)
-    : (pdfData?.zinsenEur>0) ? pdfData.zinsenEur
+  const zinsEur = P ? P.zinsenEur
+    : d.flexCash ? (d.zinsenFlex||0)
     : (d.zinsenGesamt||0);
 
-  const optGain = pdfData?.optGain ? Math.abs(pdfData.optGain)
+  const optGain = P ? P.optGain
     : d.flexDataEUR ? (d.optionen?.gain||0)
     : toEur(d.optionen?.gain||0,'USD',year);
 
-  const optLoss = pdfData?.optLoss ? -Math.abs(pdfData.optLoss)
+  const optLoss = P ? P.optLoss
     : d.flexDataEUR ? -(d.optionen?.loss||0)
     : toEur(d.optionen?.loss||0,'USD',year);  // negativ
 
-  const akGain = d.flexDataEUR ? (d.aktien?.gain||0) : toEur(d.aktien?.gain||0,'USD',year);
-  const akLoss = d.flexDataEUR ? -(d.aktien?.loss||0) : toEur(d.aktien?.loss||0,'USD',year);  // negativ
+  const akGain = P ? P.akGain : d.flexDataEUR ? (d.aktien?.gain||0) : toEur(d.aktien?.gain||0,'USD',year);
+  const akLoss = P ? P.akLoss : d.flexDataEUR ? -(d.aktien?.loss||0) : toEur(d.aktien?.loss||0,'USD',year);  // negativ
 
   const fxSaldo  = fxData ? fxData.total
     : toEur((d.fx?.gain||0)+(d.fx?.loss||0),'USD',year);
@@ -22755,6 +22324,8 @@ function calcKAP(d, year) {
     akGain, akLoss,
     fxSaldo, fxSource,
     fsa,
+    sonstVerlust: P ? P.sonstVerlust : 0,
+    kapInv8: P ? P.kapInv8 : 0,
     vorabpauschale: calcEtfGesamt(year),  // Brutto §18 InvStG
   };
 }
@@ -23077,7 +22648,7 @@ function renderEtfSektion(year) {
         <div class="etf-field" style="grid-column:span 1">
           <label style="display:flex;align-items:center;gap:0.3rem">
             Ausschüttungen ${year} (EUR)
-            <span title="Bereits in Z.7 Dividenden erfasst — hier nur zur Berechnung der Vorabpauschale (mindert den Basisertrag)"
+            <span title="Bereits bei den Dividenden erfasst — hier nur zur Berechnung der Vorabpauschale (mindert den Basisertrag)"
               style="cursor:help;color:var(--muted);font-size:11px">ⓘ</span>
           </label>
           <input type="text" inputmode="decimal" placeholder="0,00"
@@ -23085,7 +22656,7 @@ function renderEtfSektion(year) {
             value="${etf.ausschuettung}"
             oninput="updateEtf(${etf.id},'ausschuettung',this.value)"
             onblur="updateEtf(${etf.id},'ausschuettung',this.value,true)">
-          <span style="font-size:10px;color:var(--muted);margin-top:2px">Mindert Vorabpauschale · nicht nochmals in Z.7</span>
+          <span style="font-size:10px;color:var(--muted);margin-top:2px">Mindert Vorabpauschale · nicht nochmals bei den Dividenden</span>
         </div>` : `
         <div class="etf-field" style="grid-column:span 1">
           <label style="color:var(--muted)">Ausschüttungen</label>
@@ -23129,7 +22700,7 @@ async function updateAktienGainLossFIFO(year) {
   if (!Array.isArray(flexAllTrades) || flexAllTrades.length === 0) return;
   try {
     if (!window.koTradeDetail) {
-      window.koTradeDetail = await import('https://cdn.jsdelivr.net/gh/ahsub/refundex@d9ce69a8/modules/ko-tradedetail.js');
+      window.koTradeDetail = await ladeModul('ko-tradedetail.js');
     }
     const report = window.koTradeDetail.buildTradeDetailReport(flexAllTrades, String(year));
     let gain = 0, loss = 0;
@@ -23172,7 +22743,7 @@ async function renderTradeDetailSektion(year) {
 
   try {
     if (!window.koTradeDetail) {
-      window.koTradeDetail = await import('https://cdn.jsdelivr.net/gh/ahsub/refundex@d9ce69a8/modules/ko-tradedetail.js');
+      window.koTradeDetail = await ladeModul('ko-tradedetail.js');
     }
     const report = window.koTradeDetail.buildTradeDetailReport(flexAllTrades, String(year));
     const optReport = window.koTradeDetail.buildOptionsDetailReport(flexAllTrades, String(year));
@@ -23387,27 +22958,27 @@ function renderOverview(kap, div, wht, zins, optSaldo, optG, optL, akSaldo, akG,
   const fs = (fxSrc  && fxSrc  !== '~') ? '' : '~';
   const os = (pdfData?.optGain || d.flexDataEUR) ? '' : '~';
   setText('ov-div',     fmt(div) + ds);
-  setText('ov-div-sub', `WHT einbehalten: ${fmt(wht)}${ds}`);
   setText('ov-wht',     fmt(wht) + ds);
   // Zins-QSt separat anzeigen (Punkt A, 09.08.2026) — NICHT Z.41-relevant, nur informativ
+  setText('ov-div-sub', `Anrechenbare Quellensteuer: ${fmt(wht)}${ds}`);
   const interestWht = kap?.interest_wht || 0;
   setText('ov-wht-sub', interestWht > 0
-    ? `Max. 15% DBA-Satz anrechenbar · zzgl. ${fmt(interestWht)} Zins-QSt (nicht Z.41)`
-    : 'Max. 15% DBA-Satz anrechenbar');
+    ? `Begrenzt auf den Höchstsatz je Land · zzgl. ${fmt(interestWht)} Zins-QSt (nicht Z.41)`
+    : 'Begrenzt auf den Höchstsatz je Land');
   setText('ov-zins',    fmt(zins));  // EUR-Betrag, kein FX nötig
   setText('ov-opt',     fmt(optSaldo) + os);
   setText('ov-opt-sub', `Einnahmen: ${fmt(optG)}${os} | Verluste: ${fmt(optL)}${os}`);
-  setText('ov-aktien',  fmt(akSaldo) + (d.flexDataEUR ? '' : '~'));
+  setText('ov-aktien',  fmt(akSaldo) + (d.flexDataEUR || pdfData ? '' : '~'));
   // ROADMAP 2.17: Quelle kennzeichnen — solange die async FIFO-Nachrechnung noch
   // läuft (aktienFifoSource noch nicht gesetzt), Warnhinweis statt "FIFO" zeigen.
   const akSourceLabel = d.aktienFifoSource ? 'FIFO-Nachrechnung'
     : d.flexDataEUR ? '⏳ FIFO-Nachrechnung läuft…' : '';
   const fifoWarn = _aktienFifoCache?.warnings?.length
     ? ` · ⚠ ${_aktienFifoCache.warnings.length} Warnung(en) s. Trade-Detail-Report` : '';
-  setText('ov-aktien-sub', `Gewinne: ${fmt(akG)}${d.flexDataEUR?'':'~'} | Verluste: ${fmt(Math.abs(akL))}${d.flexDataEUR?'':'~'}` +
+  setText('ov-aktien-sub', `Gewinne: ${fmt(akG)}${d.flexDataEUR||pdfData?'':'~'} | Verluste: ${fmt(Math.abs(akL))}${d.flexDataEUR||pdfData?'':'~'}` +
     (akSourceLabel ? ` (${akSourceLabel})` : '') + fifoWarn);
   setText('ov-fx',      fmt(fxSaldo) + fs);
-  setText('ov-fx-sub',  fxSaldo > 0 ? 'Anlage SO — steuerpflichtig wenn >600€' : 'Kein Gewinn');
+  setText('ov-fx-sub',  fxSaldo > 0 ? 'Freigrenze ' + fmt(soFreigrenze(d.year),0) + ' · verzinste Guthaben: Anlage KAP' : 'Kein Gewinn');
   setColor('ov-opt',    optSaldo >= 0 ? 'green' : 'red');
   setColor('ov-aktien', akSaldo >= 0 ? 'green' : 'red');
   setColor('ov-fx',     fxSaldo >= 0 ? 'green' : 'amber');
@@ -23416,19 +22987,19 @@ function renderOverview(kap, div, wht, zins, optSaldo, optG, optL, akSaldo, akG,
 // ============================================================
 // RENDER TÖPFE
 // ============================================================
-function renderToepfe(kap, div, zins, optG, optL, verr, optSaldo, akG, akL, akSaldo, divSrc, fxSrc, d) {
-  const t1 = div + zins;
+function renderToepfe(kap, div, zins, optG, optL, optSaldo, akG, akL, akSaldo, divSrc, fxSrc, d) {
+  const t1 = div + zins + optSaldo;
   const ds = (divSrc && divSrc!=='~') ? '' : '~';
   const os = (pdfData?.optGain || d.flexDataEUR) ? '' : '~';
   setText('t1-div',   fmt(div)  + ds); setColor('t1-div',   'pos');
   setText('t1-zins',  fmt(zins)); setColor('t1-zins',  'pos');  // EUR direkt
+  setText('t1-opt', fmt(optSaldo)); setColor('t1-opt', optSaldo>=0?'pos':'neg');
   setText('t1-saldo', fmt(t1)   + ds); setColor('t1-saldo', t1>=0?'pos':'neg');
-  setText('t2-gain',  fmt(akG)  + (d.flexDataEUR?'':'~')); setColor('t2-gain',  'pos');
-  setText('t2-loss',  fmt(Math.abs(akL)) + (d.flexDataEUR?'':'~')); setColor('t2-loss',  'neg');
-  setText('t2-saldo', fmt(akSaldo)+(d.flexDataEUR?'':'~')); setColor('t2-saldo', akSaldo>=0?'pos':'neg');
+  setText('t2-gain',  fmt(akG)  + (d.flexDataEUR||pdfData?'':'~')); setColor('t2-gain',  'pos');
+  setText('t2-loss',  fmt(Math.abs(akL)) + (d.flexDataEUR||pdfData?'':'~')); setColor('t2-loss',  'neg');
+  setText('t2-saldo', fmt(akSaldo)+(d.flexDataEUR||pdfData?'':'~')); setColor('t2-saldo', akSaldo>=0?'pos':'neg');
   setText('t3-gain',  fmt(optG) + os); setColor('t3-gain',  'pos');
   setText('t3-loss',  fmt(optL) + os); setColor('t3-loss',  'neg');
-  setText('t3-verr',  fmt(verr) + os); setColor('t3-verr',  'warn');
   setText('t3-saldo', fmt(optSaldo)+os); setColor('t3-saldo', optSaldo>=0?'pos':'neg');
 }
 
@@ -23441,10 +23012,10 @@ function renderKAPForm(kap, year, isJoint, spouse, kontoName, kontoNr, divSrc, f
   // Datenquellen-Badge aktualisieren
   const noteEl = document.getElementById('data-source-note');
   if (noteEl) {
-    const d1 = (divSrc==='(exakt)')
-      ? (divSrc==='(exakt PDF)')
-      ? '<span style="color:#22c55e">&#10003; Dividenden + Optionen: Informativer Steuerbericht PDF (exakt)</span>'
-      : '<span style="color:#22c55e">&#10003; Dividenden: Tageskurs (Dividendenbericht)</span>'
+    const d1 = (divSrc==='(exakt PDF)')
+      ? '<span style="color:#22c55e">&#10003; Dividenden + Optionen: PWC-Steuerbericht (PDF)</span>'
+      : (divSrc==='(IBKR exakt)') ? '<span style="color:#22c55e">&#10003; Dividenden + Optionen: Flex Query mit Tageskursen</span>'
+      : (divSrc==='(exakt)') ? '<span style="color:#22c55e">&#10003; Dividenden: Tageskurs (Dividendenbericht)</span>'
       : '<span style="color:#f59e0b">~ Dividenden: EZB-Jahresdurchschnitt (Schätzung)</span>';
     const d2 = (fxSrc==='(exakt)')
       ? '<span style="color:#22c55e">&#10003; FX: Tageskurs (FX-Bericht)</span>'
@@ -23453,19 +23024,25 @@ function renderKAPForm(kap, year, isJoint, spouse, kontoName, kontoNr, divSrc, f
   }
 
   const rows = [
-    { type:'header', text:'A — Angaben zu Kapitalerträgen' },
-    { z:'7',  text:`Kapitalerträge (ohne Dividenden aus Aktien nach Z. 8) — Dividenden${jointNote}`,    val:kap.z7_div,       cls: kap.z7_div > 0 ? 'pos' : 'neutral', approx: divSrc==='~' },
-    { z:'8',  text:`Gewinne aus der Veräußerung von Aktien${jointNote}`,                               val:kap.z8_aktienGain, cls: kap.z8_aktienGain > 0 ? 'pos' : 'neutral' },
-    { z:'9',  text:`Verluste aus der Veräußerung von Aktien${jointNote}`,                              val:-kap.z9_aktienLoss, cls: kap.z9_aktienLoss > 0 ? 'neg' : 'neutral' },
-    ...(kap.z9_vorab > 0 ? [{ z:'9', text:`Vorabpauschale ETF §18 InvStG${jointNote}`, val:kap.z9_vorab, cls:'pos', badge:'ETF' }] : []),
-    { z:'12', text:`Gewinne aus Termingeschäften (Optionsprämien)${jointNote}`,                        val:kap.z12_optGain,   cls: kap.z12_optGain > 0 ? 'pos' : 'neutral', approx: !pdfData?.optGain },
-    { z:'13', text:`Verluste aus Termingeschäften §20 Abs.6${jointNote}`,                              val:-kap.z13_optLoss,  cls: kap.z13_optLoss > 0 ? 'neg' : 'neutral' },
-    { z:'14', text:`Zinsen und sonstige Kapitalerträge${jointNote}`,                                   val:kap.z14_zinsen,    cls: kap.z14_zinsen > 0 ? 'pos' : 'neutral' },
-    { type:'header', text:'B — Freistellungsauftrag' },
-    { z:'17', text:'Freistellungsauftrag CapTrader' + (isJoint ? ' ('+fmt(fsa)+' gesamt, '+fmt(fsa/2)+' je Ehegatte)' : '') + jointNote, val:kap.z17_fsa, cls:'neutral' },
-    { type:'header', text:'C — Anrechenbare Steuerabzugsbeträge' },
-    { z:'41', text:`Anrechenbare Kapitalertragsteuer (Quellensteuer aus Ausland)${jointNote}`,  val:kap.z41_wht, cls: kap.z41_wht > 0 ? 'pos' : 'neutral', approx: divSrc==='~' },
-    ...(kap.interest_wht > 0 ? [{ type:'note', text:`Zins-Quellensteuer ${fmt(kap.interest_wht)} einbehalten — NICHT in Zeile 41 (nur ausländische Divi-QSt anrechenbar); Zinsen bereits netto in Z.14 enthalten.` }] : []),
+    { type:'header', text:'Erträge ohne deutschen Steuerabzug' },
+    { z:'18', text:`Inländische Kapitalerträge: Zinsen und Wertpapierleihe${jointNote}`, val:kap.z18, cls: kap.z18 > 0 ? 'pos' : 'neutral' },
+    { z:'19', text:`Ausländische Kapitalerträge (Saldo)${jointNote}`, val:kap.z19, cls: kap.z19 > 0 ? 'pos' : kap.z19 < 0 ? 'neg' : 'neutral', approx: divSrc==='~' },
+    { z:'20', text:`darin: Gewinne aus Aktienveräußerungen${jointNote}`, val:kap.z20, cls: kap.z20 > 0 ? 'pos' : 'neutral' },
+    ...(kap.z21 !== null ? [{ z:'21', text:`darin: Stillhalterprämien und Gewinne aus Termingeschäften${jointNote}`, val:kap.z21, cls:'pos' }] : []),
+    { z:'22', text:`darin: Verluste ohne Aktienverluste${jointNote}`, val:kap.z22, cls: kap.z22 > 0 ? 'neg' : 'neutral' },
+    { z:'23', text:`darin: Verluste aus Aktienveräußerungen${jointNote}`, val:kap.z23, cls: kap.z23 > 0 ? 'neg' : 'neutral' },
+    ...(kap.z24 !== null ? [{ z:'24', text:`darin: Verluste aus Termingeschäften${jointNote}`, val:kap.z24, cls: kap.z24 > 0 ? 'neg' : 'neutral' }] : []),
+    { type:'note', text:'Verluste in den Zeilen 22 bis 24 ohne Minuszeichen eintragen. PWC führt die Zinsen in Zeile 18; Vertragspartner ist IBKR Irland. Ein Ansatz in Zeile 19 ändert die Summe nicht.' },
+    ...(kap.z23 > 0 || parseInt(year) > 2027 ? [{ type:'note', text:'Die Beschränkung der Aktienverluste auf Aktiengewinne ist laut BVerfG vom 17.11.2026 (2 BvL 3/21) verfassungswidrig, gilt aber bis zu einer Neuregelung weiter, längstens für Erträge bis 31.12.2027.' }] : []),
+    { type:'header', text:'Sparer-Pauschbetrag und Quellensteuer' },
+    { z:'17', text:'Pauschbetrag, der auf nicht erklärte Erträge bei anderen Banken entfällt' + jointNote, val:kap.z17, cls:'neutral' },
+    { z:'41', text:`Anrechenbare, noch nicht angerechnete ausländische Steuern${jointNote}`, val:kap.z41, cls: kap.z41 > 0 ? 'pos' : 'neutral', approx: divSrc==='~' },
+    ...(divSrc !== '(exakt PDF)' && kap.z41 > 0 ? [{ type:'note', text:'Bei US-REITs erstattet IBKR oft im Januar des Folgejahres einen Teil der Steuer. Für den endgültigen Wert auch die Flex Query des Folgejahres laden. Der PWC-Report rechnet nur Länder an, für die er einen DBA-Satz ausweist.' }] : []),
+    ...((flexYearlyResults[String(year)]?.qstUnbekannt || []).length ? [{ type:'note', text:'Quellensteuer nicht angesetzt, Höchstsatz unbekannt: ' + flexYearlyResults[String(year)].qstUnbekannt.join(', ') }] : []),
+    ...(kap.interest_wht > 0 ? [{ type:'note', text:`Auf Zinsen einbehaltene Steuer ${fmt(kap.interest_wht)}: nicht in Zeile 41 enthalten.` }] : []),
+    ...(kap.vorab > 0 || kap.kapInv8 > 0 ? [{ type:'header', text:'Anlage KAP-INV (gesondert)' }] : []),
+    ...(kap.kapInv8 > 0 ? [{ z:'8', text:`KAP-INV: Ausschüttungen sonstiger Investmentfonds${jointNote}`, val:kap.kapInv8, cls:'pos' }] : []),
+    ...(kap.vorab > 0 ? [{ z:'9–13', text:`KAP-INV: Vorabpauschale nach Teilfreistellung${jointNote}. Im Formular ist der Betrag vor Teilfreistellung einzutragen.`, val:kap.vorab, cls:'pos' }] : []),
   ];
 
   const form = document.getElementById('kap-form-output');
@@ -23482,7 +23059,7 @@ function renderKAPForm(kap, year, isJoint, spouse, kontoName, kontoNr, divSrc, f
     <div class="kap-form-body">
       ${rows.map(r => {
         if (r.type === 'header') return `<div class="kap-row"><div class="kap-section-header">${r.text}</div></div>`;
-        if (r.type === 'note') return `<div class="kap-row"><div class="kap-beschr" style="font-size:11px;color:var(--muted);font-style:italic;padding-left:0.5rem">ℹ ${r.text}</div></div>`;
+        if (r.type === 'note') return `<div class="kap-row"><div class="kap-beschr" style="grid-column:1/-1;font-size:11px;color:var(--muted);font-style:italic;padding-left:0.5rem">ℹ ${r.text}</div></div>`;
         const isFx = parseFloat(r.val) !== 0;
         return `
           <div class="kap-row">
@@ -23500,13 +23077,13 @@ function renderKAPForm(kap, year, isJoint, spouse, kontoName, kontoNr, divSrc, f
 // ============================================================
 function renderChecklist(kap, isJoint, kontoName) {
   const items = [
-    { ok: true,  text: 'Flex Query CSV hochgeladen — IBKR FifoPnlRealized-Daten' },
+    { ok: true,  text: pdfData ? 'PWC-Steuerbericht geladen und bestätigt' : 'Flex Query geladen' },
     { ok: true,  text: `Kontoart korrekt: ${isJoint?'Gemeinschaftskonto (50/50)':'Einzelkonto'}` },
     { ok: false, text: 'Offizielle CapTrader-Steuerbescheinigung herunterladen (Performance & Berichte → Steuerbescheinigung)' },
     { ok: false, text: 'Alle Beträge gegen Steuerbescheinigung abgleichen — bei Abweichung > 1% bitte Feedback senden' },
-    { ok: false, text: 'Freistellungsauftrag prüfen: Wie viel bei CapTrader, wie viel bei anderen Banken?' },
-    { ok: kap.z41_wht > 0, text: 'Anlage KAP: Quellensteuer-Anrechnung ' + fmt(kap.z41_wht) + ' in Zeile 41 eintragen' },
-    { ok: kap.z13_optLoss > 0, text: '§20 Abs.6: Optionsverluste ' + fmt(kap.z13_optLoss) + ' separat in Zeile 13 — nicht mit Aktienverlusten vermischen', warn: kap.z13_optLoss > 0 },
+    { ok: false, text: 'Sparer-Pauschbetrag prüfen: Wie viel haben andere Banken schon verbraucht? (Zeile 17; CapTrader/IBKR nimmt keinen Freistellungsauftrag an)' },
+    { ok: kap.z41 > 0, text: 'Anlage KAP: Quellensteuer-Anrechnung ' + fmt(kap.z41) + ' in Zeile 41 eintragen' },
+    { ok: false, text: `Anlage KAP: Zeile 18 ${fmt(kap.z18)}, Zeile 19 ${fmt(kap.z19)}, Zeile 22 ${fmt(kap.z22)} eintragen` },
     { ok: false, text: isJoint ? `Gemeinschaftskonto: Anlage KAP für jeden Ehegatten separat ausfüllen (je 50%): ${kontoName.split(/ AND /i).join(' + ')}` : '' },
     { ok: false, text: 'WISO Steuer / ELSTER: Werte manuell in die entsprechenden Zeilen übertragen' },
   ].filter(i => i.text);
@@ -23568,7 +23145,7 @@ function downloadDOCX() {
           fxSaldo, fxSource, fsa } = kap;
 
   const optSaldo   = round2(optGain + optLoss);
-  const optVortrag = round2(Math.max(0, Math.abs(optLoss) - Math.min(Math.abs(optLoss), optGain + 20000)));
+  const zeilen     = kapZeilen(kap, year);
   const akSaldo    = round2(akGain + akLoss);
 
   const kontoName = window._csvKontoName || d.kontoName || '';
@@ -23579,7 +23156,7 @@ function downloadDOCX() {
     kontoNr, year, isJoint, fsa,
     divEur:round2(divEur), whtEur:round2(whtEur), zinsEur:round2(zinsEur),
     optGain:round2(Math.max(0,optGain)), optLoss:round2(Math.min(0,optLoss)),
-    optSaldo, optVortrag,
+    optSaldo, zeilen,
     akGain:round2(Math.max(0,akGain)), akLoss:round2(Math.min(0,akLoss)),
     akSaldo, fxSaldo:round2(fxSaldo),
     divSource, fxSource,
@@ -23639,7 +23216,7 @@ async function buildDOCXinBrowser(data) {
     AlignmentType, HeadingLevel, BorderStyle, WidthType, ShadingType } = docxLib;
 
   const { kontoName, kontoNr, year, isJoint, fsa, spouse,
-    divEur, whtEur, zinsEur, optGain, optLoss, optSaldo, optVortrag,
+    divEur, whtEur, zinsEur, optGain, optLoss, optSaldo, zeilen,
     akGain, akLoss, fxSaldo, divSource, fxSource,
     inhaberName, inhaberNr } = data;
 
@@ -23747,61 +23324,43 @@ async function buildDOCXinBrowser(data) {
               cell('Bezeichnung', { w:5760, bold:true, fill:'D6E4F0' }),
               cell('Betrag', { w:2400, bold:true, fill:'D6E4F0', right:true }),
             ]}),
-            secRow('A — Angaben zu Kapitalerträgen'),
-            kapRow('7',  'Dividenden (§20 Abs.1 Nr.1-3 EStG)' + shareLabel,
-              fmtD(divEur), divEur>0?'1a5e1a':'7F7F7F'),
-            kapRow('8',  'Aktienveräußerungsgewinne' + shareLabel,
-              fmtD(akGain), akGain>0?'1a5e1a':'7F7F7F'),
-            kapRow('9',  'Aktienveräußerungsverluste' + shareLabel,
-              akLoss<0?'– '+fmtD(Math.abs(akLoss)):fmtD(0), akLoss<0?'CC0000':'7F7F7F'),
-            kapRow('12', 'Termingeschäftsgewinne (Optionsprämien)' + shareLabel,
-              fmtD(optGain), optGain>0?'1a5e1a':'7F7F7F'),
-            kapRow('13', 'Termingeschäftsverluste §20 Abs.6' + shareLabel,
-              optLoss<0?'– '+fmtD(Math.abs(optLoss)):fmtD(0), optLoss<0?'CC0000':'7F7F7F'),
-            kapRow('14', 'Zinserträge' + shareLabel,
-              fmtD(zinsEur), zinsEur>0?'1a5e1a':'7F7F7F'),
-            secRow('B — Freistellungsauftrag'),
-            kapRow('17', 'Freistellungsauftrag CapTrader' + shareLabel,
-              fmtD(isJoint ? fsa/2 : fsa), '000000'),
-            secRow('C — Anrechenbare Steuerabzugsbeträge'),
-            kapRow('41', 'Anrechenbare Quellensteuer (Ausland)' + shareLabel,
-              fmtD(whtEur), whtEur>0?'1a5e1a':'7F7F7F'),
+            secRow('Erträge ohne deutschen Steuerabzug'),
+            ...[['18','Inländische Kapitalerträge (Zinsen, Wertpapierleihe)'],['19','Ausländische Kapitalerträge (Saldo)'],
+                ['20','darin: Gewinne aus Aktienveräußerungen'],['21','darin: Stillhalterprämien, Gewinne aus Termingeschäften'],
+                ['22','darin: Verluste ohne Aktienverluste'],['23','darin: Verluste aus Aktienveräußerungen'],
+                ['24','darin: Verluste aus Termingeschäften']]
+              .filter(([z]) => zeilen['z'+z] !== null)
+              .map(([z,t]) => kapRow(z, t + shareLabel, fmtS(zeilen['z'+z]), '000000')),
+            secRow('Sparer-Pauschbetrag und Quellensteuer'),
+            kapRow('17', 'Pauschbetrag für nicht erklärte Erträge bei anderen Banken' + shareLabel, fmtD(zeilen.z17), '000000'),
+            kapRow('41', 'Anrechenbare ausländische Steuern' + shareLabel, fmtD(zeilen.z41), '000000'),
           ]
         }),
         p(''),
         p('Datenquellen: Dividenden ' + divSource + ' · FX ' + fxSource +
-          (rawData?.aktienFifoSource ? ' · Aktien-G/V FIFO-Nachrechnung (ROADMAP 2.17)' : ' · Aktien-G/V ⚠ vorläufig, FIFO-Nachrechnung ggf. noch nicht abgeschlossen — bitte kurz warten und Download wiederholen'),
+          (pdfData || !flexAllTrades.length ? '' : rawData?.aktienFifoSource ? ' · Aktien-G/V FIFO-Nachrechnung (ROADMAP 2.17)' : ' · Aktien-G/V ⚠ vorläufig, FIFO-Nachrechnung ggf. noch nicht abgeschlossen — bitte kurz warten und Download wiederholen'),
           {size:16, italic:true, color:'7F7F7F'}),
         p(''),
 
-        h('2. Verlustverrechnungstöpfe §20 EStG', HeadingLevel.HEADING_1),
-        p('Topf 1 — Allgemein (Dividenden + Zinsen): ' + fmtD((divEur||0)+(zinsEur||0)), {bold:true, color:'1a5e1a'}),
-        p('Topf 2 — Aktien: ' + fmtS((akGain||0)+(akLoss||0))),
-        p('Topf 3 — Termingeschäfte §20 Abs.6:', {bold:true}),
-        p('  Gewinne: ' + fmtD(optGain) + '  |  Verluste: ' + fmtD(Math.abs(optLoss||0)) +
-          '  |  Saldo: ' + fmtS(optSaldo||0), {color: (optSaldo||0)>=0?'1a5e1a':'CC0000'}),
-        ...(optVortrag>0 ? [
-          p('⚠ Verlustvortrag ins Folgejahr: ' + fmtD(optVortrag), {bold:true, color:'CC6600'})
-        ] : []),
+        h('2. Zusammensetzung', HeadingLevel.HEADING_1),
+        p('Dividenden: ' + fmtD(divEur) + '  |  Zinsen: ' + fmtD(zinsEur)),
+        p('Optionen: Einnahmen ' + fmtD(optGain) + '  |  Kosten ' + fmtD(Math.abs(optLoss||0)) + '  |  Saldo ' + fmtS(optSaldo||0)),
+        p('Aktien: Gewinne ' + fmtD(akGain) + '  |  Verluste ' + fmtD(Math.abs(akLoss||0))),
+        p('Aktienverluste sind nur mit Aktiengewinnen verrechenbar (§ 20 Abs. 6 Satz 4 EStG). Die Beschränkung der Aktienverluste auf Aktiengewinne ist laut BVerfG vom 17.11.2026 (2 BvL 3/21) verfassungswidrig, gilt aber bis zu einer Neuregelung weiter, längstens für Erträge bis 31.12.2027. Für Termingeschäfte gilt seit dem Jahressteuergesetz 2024 keine Verlustgrenze mehr.', {size:18, color:'7F7F7F'}),
         p(''),
 
-        h('3. Devisengewinne (Anlage SO)', HeadingLevel.HEADING_1),
+        h('3. Währungsergebnis', HeadingLevel.HEADING_1),
         p('FX-Saldo ' + year + shareLabel + ': ' + fmtS(fxSaldo||0) + ' ' + fxSource,
-          { bold:true, color: Math.abs(fxSaldo||0)>600 ? 'CC0000' : '1a5e1a' }),
-        p(Math.abs(fxSaldo||0)>600
-          ? '→ Steuerpflichtig (über Freigrenze €600) — in Anlage SO Zeile 43 eintragen'
-          : '→ Unter Freigrenze €600 — keine Eintragung erforderlich'),
+          { bold:true }),
+        p('Verzinste Fremdwährungsguthaben: Anlage KAP (BMF 14.05.2025, Rn. 131). Unverzinste Guthaben: Anlage SO, Freigrenze ' + fmtD(soFreigrenze(year)) + ' für alle privaten Veräußerungsgeschäfte zusammen. In den Werten oben nicht enthalten.'),
         p(''),
 
         h('4. Checkliste WISO Steuer / ELSTER', HeadingLevel.HEADING_1),
         ...[
           'Anlage KAP öffnen für: ' + (data.inhaberName || ehegatten[0] || kontoName),
-          'Z. 7: ' + fmtD(divEur) + ' ' + divSource + ' eintragen',
-          'Z. 12: ' + fmtD(optGain) + ' / Z. 13: ' + fmtD(Math.abs(optLoss||0)) + ' eintragen (Termingeschäfte!)',
-          'Z. 14: ' + fmtD(zinsEur) + ' Zinsen eintragen',
-          'Z. 17: ' + fmtD(isJoint?fsa/2:fsa) + ' Freistellungsauftrag CapTrader',
-          'Z. 41: ' + fmtD(whtEur) + ' anrechenbare Quellensteuer ' + divSource,
-          Math.abs(fxSaldo||0)>600 ? 'Anlage SO: ' + fmtS(fxSaldo||0) + ' Devisensaldo eintragen' : 'Anlage SO: Devisensaldo unter Freigrenze — keine Eintragung',
+          ...['18','19','20','21','22','23','24','17','41'].filter(z => zeilen['z'+z]).map(z => 'Zeile ' + z + ': ' + fmtS(zeilen['z'+z])),
+          'Verluste in den Zeilen 22 bis 24 ohne Minuszeichen eintragen',
+          'Währungsergebnis: Ansatz klären (Abschnitt 3)',
           'Alle Werte gegen CapTrader-Jahressteuerbescheinigung abgleichen',
         ].map(t => new Paragraph({ spacing:{before:40,after:40},
           children:[new TextRun({ text: '☐  ' + t, font:'Arial', size:20 })] })),
@@ -23849,8 +23408,8 @@ async function buildDOCXinBrowser(data) {
           }),
           p(''),
           p(isJoint
-            ? `50%-Anteil je Ehegatte → Z. 9 Anlage KAP: ${fmtD(round2(calcEtfGesamt(year)*0.5))}`
-            : `Eintrag Z. 9 Anlage KAP: ${fmtD(calcEtfGesamt(year))}`,
+            ? `50%-Anteil je Ehegatte → Anlage KAP-INV (Zeilen 9–13, dort vor Teilfreistellung): ${fmtD(round2(calcEtfGesamt(year)*0.5))}`
+            : `Anlage KAP-INV (Zeilen 9–13, dort vor Teilfreistellung): ${fmtD(calcEtfGesamt(year))}`,
             {bold:true, color:'1F3864'}),
           p(''),
         ] : []),
@@ -23886,7 +23445,7 @@ async function buildTradeDetailDocxSection(ctx) {
 
   try {
     if (!window.koTradeDetail) {
-      window.koTradeDetail = await import('https://cdn.jsdelivr.net/gh/ahsub/refundex@d9ce69a8/modules/ko-tradedetail.js');
+      window.koTradeDetail = await ladeModul('ko-tradedetail.js');
     }
   } catch (e) {
     return [p('(Trade-Detail-Anhang konnte nicht geladen werden: ' + e.message + ')', {italic:true, color:'CC6600'})];
@@ -24267,7 +23826,7 @@ var _koJournal = null;
 
 async function _loadKoJournal() {
   if (_koJournal) return _koJournal;
-  const mod = await import('https://cdn.jsdelivr.net/gh/ahsub/refundex@7b26775a/modules/ko-journal.js');
+  const mod = await ladeModul('ko-journal.js');
   _koJournal = mod;
   return mod;
 }
@@ -24773,11 +24332,11 @@ const BASISZINS_PROFIL = {
 
 const FONDSTYPEN = {
   'aktien':         { label: 'Aktienfonds (≥51% Aktien)',    tfs: 0.30, kap: 'KAP-INV Z.9'  },
-  'misch':          { label: 'Mischfonds (≥25% Aktien)',      tfs: 0.15, kap: 'KAP-INV Z.12' },
-  'immobilien_de':  { label: 'Immobilienfonds Inland',        tfs: 0.60, kap: 'KAP-INV Z.15' },
-  'immobilien_aus': { label: 'Immobilienfonds Ausland',       tfs: 0.80, kap: 'KAP-INV Z.18' },
-  'anleihen':       { label: 'Anleihenfonds (keine TFS)',     tfs: 0.00, kap: 'KAP-INV Z.6'  },
-  'sonstige':       { label: 'Sonstige (keine TFS)',          tfs: 0.00, kap: 'KAP-INV Z.6'  },
+  'misch':          { label: 'Mischfonds (≥25% Aktien)',      tfs: 0.15, kap: 'KAP-INV Z.10' },
+  'immobilien_de':  { label: 'Immobilienfonds Inland',        tfs: 0.60, kap: 'KAP-INV Z.11' },
+  'immobilien_aus': { label: 'Immobilienfonds Ausland',       tfs: 0.80, kap: 'KAP-INV Z.12' },
+  'anleihen':       { label: 'Anleihenfonds (keine TFS)',     tfs: 0.00, kap: 'KAP-INV Z.13'  },
+  'sonstige':       { label: 'Sonstige (keine TFS)',          tfs: 0.00, kap: 'KAP-INV Z.13'  },
 };
 
 let _etfRows = [];  // [{id, isin, name, fondstyp, anteile, kurs01, kurs31, ausschuettung, thesaurierend}]

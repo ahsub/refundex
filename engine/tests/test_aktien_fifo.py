@@ -1,6 +1,5 @@
 """pytest test_aktien_fifo.py — Tests für Aktien-FIFO § 20 Abs. 2 Nr. 1 EStG"""
 import sys, pytest
-sys.path.insert(0, '/home/claude')
 from aktien_fifo import (
     compute_aktien_fifo, AktienLot, AktienTransaktion,
     _parse_stk_transaktionen
@@ -8,14 +7,11 @@ from aktien_fifo import (
 from unittest.mock import patch, MagicMock
 import xml.etree.ElementTree as ET
 
-XMLS = [
-    '/mnt/user-data/uploads/1782742593101_Steuerauswertung.xml',
-    '/mnt/user-data/uploads/1782742593100_Steuerauswertung-2.xml',
-    '/mnt/user-data/uploads/1782742593100_Steuerauswertung-3.xml',
-]
+from tests.conftest import XMLS, VORHANDEN, echte_daten
 
 # ── Integration: Axel 2025 ───────────────────────────────────────────────────
 
+@echte_daten
 class TestAxel2025:
     def test_keine_aktienverkaufe_2025(self):
         """Axel hält alle Positionen — kein Verkauf in 2025"""
@@ -139,12 +135,12 @@ class TestFifoLogik:
             import os; os.unlink(xml_file)
 
     def test_topf2_getrennt_von_topf1(self):
-        """Aktiengewinne gehen in kap_z20, nicht kap_z19"""
+        """Aktiengewinne stehen in Z20 und sind im Saldo Z19 enthalten"""
         from verlusttoepfe import KapitaleinkunfteInput, berechne_verlusttoepfe
         inp = KapitaleinkunfteInput(
             steuerjahr=2025, dividenden=2_000.0,
             aktien_gewinne=5_000.0,
         )
         vt = berechne_verlusttoepfe(inp)
-        assert vt.kap_z19 == pytest.approx(2_000.0, abs=0.01)  # nur Dividenden
+        assert vt.kap_z19 == pytest.approx(7_000.0, abs=0.01)  # Saldo inkl. Aktien
         assert vt.kap_z20 == pytest.approx(5_000.0, abs=0.01)  # nur Aktien

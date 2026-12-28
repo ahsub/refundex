@@ -1,15 +1,10 @@
 """pytest test_termingeschaefte.py — Tests für Termingeschäfte § 20 Abs. 2 Nr. 3"""
 import sys, pytest
-sys.path.insert(0, '/home/claude')
 from termingeschaefte import compute_termingeschaefte, TerminLot, TERMIN_ASSET_CATS
 import xml.etree.ElementTree as ET
 import tempfile, os
 
-XMLS = [
-    '/mnt/user-data/uploads/1782742593101_Steuerauswertung.xml',
-    '/mnt/user-data/uploads/1782742593100_Steuerauswertung-2.xml',
-    '/mnt/user-data/uploads/1782742593100_Steuerauswertung-3.xml',
-]
+from tests.conftest import XMLS, VORHANDEN, echte_daten
 
 def make_xml(trades_data):
     """Erstellt minimales XML mit Trade-Elementen"""
@@ -28,6 +23,7 @@ def make_xml(trades_data):
 
 # ── Integration: Axel 2025 ───────────────────────────────────────────────────
 
+@echte_daten
 class TestAxel2025:
     def test_keine_termingeschaefte_2025(self):
         """Axel: nur Stillhalter (OPT SELL/O) — keine Long-Optionen"""
@@ -113,18 +109,12 @@ class TestLongOptionen:
 
 class TestTerminTopf3Integration:
     def test_termin_verlust_in_topf3(self):
-        """Terminverluste gehen in Topf 3, nicht Topf 1"""
+        """JStG 2024: Terminverluste ohne Grenze im allgemeinen Topf"""
         from verlusttoepfe import KapitaleinkunfteInput, berechne_verlusttoepfe
-        inp = KapitaleinkunfteInput(
-            steuerjahr=2025,
-            dividenden=5_000.0,
-            termin_verluste=-8_000.0,
-        )
-        vt = berechne_verlusttoepfe(inp)
-        # Dividenden (Topf 1) bleiben unberührt durch Terminverluste
-        assert vt.kap_z19 == pytest.approx(5_000.0, abs=0.01)
-        # Terminverlust → Vortrag (kein Topf-1-Gegenrechnung)
-        assert vt.vortrag_neu.termingeschaefte == pytest.approx(-8_000.0, abs=0.01)
+        erg = berechne_verlusttoepfe(KapitaleinkunfteInput(
+            steuerjahr=2025, dividenden=30_000.0, termin_verluste=-25_000.0))
+        assert erg.kap_z19 == pytest.approx(5_000.0)
+        assert erg.vortrag_neu.termingeschaefte == 0.0
 
     def test_termin_asset_categories(self):
         """OPT, WAR, CFD, FUT sind Termingeschäfte — STK, BOND nicht"""

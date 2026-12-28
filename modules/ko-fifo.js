@@ -4,8 +4,8 @@
  * FIFO-Berechnung nach § 20 Abs. 4 Satz 7 EStG für:
  *   - Aktienveräußerungen (Topf 2)
  *   - Stillhaltergeschäfte / Short-Optionen (§ 20 Abs. 1 Nr. 11 → Topf 1)
- *   - Termingeschäfte / Long-Optionen (§ 20 Abs. 6 → Topf 3, max. €20.000 Verlustverrechnung)
- *   - Devisengewinne (§ 23 EStG, Freigrenze €600)
+ *   - Termingeschäfte / Long-Optionen (§ 20 Abs. 2 Nr. 3; ohne Verlustgrenze seit JStG 2024)
+ *   - Devisengewinne (§ 23 EStG, Freigrenze 1.000 € ab 2024)
  *
  * Input:  Transaktionen[] aus ko-import.js
  *         FX-Kurse aus ko-fx.js
@@ -19,8 +19,6 @@
 
 // ── KONSTANTEN ───────────────────────────────────────────────
 
-/** Maximaler Verlust aus Termingeschäften verrechenbar pro Jahr (§ 20 Abs. 6 Satz 5) */
-const TERMINGESCHAEFTE_VERLUST_LIMIT = 20000;
 
 /** Trade-Codes aus IBKR/CapTrader CSV */
 const CODE = {
@@ -504,15 +502,11 @@ function calcToepfe(events) {
 
   t.topf2_aktien.saldo = round2(t.topf2_aktien.gewinn + t.topf2_aktien.verlust);
 
-  // Topf 3: §20 Abs.6 Verlustbeschränkung
   const terminVerlustAbs = Math.abs(t.topf3_termin.verlust);
   const terminGewinn     = t.topf3_termin.gewinn;
-  // Verluste verrechenbar: erst gegen Gewinne, dann max. €20.000 gegen andere
-  const verrechenbarGesamt = terminGewinn + Math.min(
-    terminVerlustAbs - terminGewinn, TERMINGESCHAEFTE_VERLUST_LIMIT
-  );
-  t.topf3_termin.verrechenbar = round2(Math.min(terminVerlustAbs, verrechenbarGesamt));
-  t.topf3_termin.vortrag      = round2(Math.max(0, terminVerlustAbs - t.topf3_termin.verrechenbar));
+  // JStG 2024 (BGBl. 2024 I Nr. 387): Grenze von 20.000 € für alle offenen Fälle gestrichen
+  t.topf3_termin.verrechenbar = round2(terminVerlustAbs);
+  t.topf3_termin.vortrag      = 0;
   t.topf3_termin.saldo        = round2(terminGewinn - terminVerlustAbs);
 
   t.anlage_so.saldo = round2(t.anlage_so.gewinn + t.anlage_so.verlust);
@@ -534,28 +528,13 @@ function calcAnlageKAP(toepfe, year) {
   const t2 = toepfe.topf2_aktien;
   const t3 = toepfe.topf3_termin;
 
+  // Auslandsdepot ohne deutschen Steuerabzug: Zeilen 19 ff. (Formular ab 2025)
+  const verluste = Math.abs(t1.stillhalterVerlust + t1.sonstigeVerlust + t3.verlust);
   return {
-    // Zeile 7: Kapitalerträge allgemein (Stillhalterprämien + Sonstiges)
-    z7_kapitalertraege: round2(
-      t1.stillhalterGewinn + t1.stillhalterVerlust +
-      t1.sonstigeGewinn    + t1.sonstigeVerlust
-    ),
-
-    // Zeile 8: Gewinne aus Aktienveräußerungen
-    z8_aktienGewinn: round2(t2.gewinn),
-
-    // Zeile 9: Verluste aus Aktienveräußerungen (als positiver Betrag)
-    z9_aktienVerlust: round2(Math.abs(t2.verlust)),
-
-    // Zeile 12: Gewinne aus Termingeschäften
-    z12_terminGewinn: round2(t3.gewinn),
-
-    // Zeile 13: Verluste aus Termingeschäften §20 Abs.6 (als positiver Betrag)
-    z13_terminVerlust: round2(Math.abs(t3.verlust)),
-
-    // Verlustverrechnungsbeschränkung §20 Abs.6
-    terminVerlustVortrag: t3.vortrag,
-    terminVerrechenbar:   t3.verrechenbar,
+    z19_auslaendischeErtraege: round2(t1.stillhalterGewinn + t1.sonstigeGewinn + t3.gewinn - verluste + t2.gewinn + t2.verlust),
+    z20_aktienGewinn:          round2(t2.gewinn),
+    z22_verlusteOhneAktien:    round2(verluste),
+    z23_aktienVerlust:         round2(Math.abs(t2.verlust)),
 
     // Anlage SO: Devisensaldo
     anlage_so_saldo: toepfe.anlage_so.saldo,
@@ -580,7 +559,7 @@ function calcSummary(events, toepfe) {
     topf3Saldo:         toepfe.topf3_termin.saldo,
     topf3Vortrag:       toepfe.topf3_termin.vortrag,
     soSaldo:            toepfe.anlage_so.saldo,
-    soSteuerpflichtig:  Math.abs(toepfe.anlage_so.saldo) > 600,
+    soSteuerpflichtig:  toepfe.anlage_so.saldo >= 1000,
   };
 }
 

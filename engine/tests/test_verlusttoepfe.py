@@ -3,10 +3,9 @@ pytest test_verlusttoepfe.py
 Testet die drei Verlustverrechnungstöpfe nach § 20 Abs. 6 EStG.
 """
 import sys, pytest
-sys.path.insert(0, '/home/claude')
 from verlusttoepfe import (
     KapitaleinkunfteInput, VerlustvortragState,
-    berechne_verlusttoepfe, TERMIN_VERLUST_CAP
+    berechne_verlusttoepfe
 )
 
 # ─── Fixtures ─────────────────────────────────────────────────────────────────
@@ -68,7 +67,7 @@ class TestTopf1Allgemein:
             fx_verluste=-5_000.0,
         )
         erg = berechne_verlusttoepfe(inp)
-        assert erg.kap_z19 == 0.0
+        assert erg.kap_z19 == pytest.approx(-4_000.0)
         assert erg.vortrag_neu.allgemein == pytest.approx(-4_000.0, abs=0.01)
 
     def test_vortrag_vorjahr_wird_verrechnet(self):
@@ -76,7 +75,8 @@ class TestTopf1Allgemein:
         inp = KapitaleinkunfteInput(steuerjahr=2025, dividenden=5_000.0)
         vv  = VerlustvortragState(allgemein=-2_000.0)
         erg = berechne_verlusttoepfe(inp, vortrag_vorjahr=vv)
-        assert erg.kap_z19 == pytest.approx(3_000.0, abs=0.01)
+        assert erg.kap_z19 == pytest.approx(5_000.0)  # Formular ohne Vortrag
+        assert erg.steuerpflichtig == pytest.approx(2_000.0)
         assert erg.vortrag_neu.allgemein == 0.0
 
 # ── Topf 2: Aktien ───────────────────────────────────────────────────────────
@@ -100,7 +100,9 @@ class TestTopf2Aktien:
         assert erg.kap_z20 == 0.0
         assert erg.vortrag_neu.aktien == pytest.approx(-8_000.0, abs=0.01)
         # Dividenden bleiben in Topf 1 unberührt
-        assert erg.kap_z19 == pytest.approx(10_000.0, abs=0.01)
+        assert erg.kap_z19 == pytest.approx(2_000.0)  # Saldo
+        assert erg.kap_z23 == pytest.approx(8_000.0)
+        assert erg.steuerpflichtig == pytest.approx(9_000.0)
 
     def test_aktien_getrennt_von_topf1(self):
         """§20 Abs. 6 Satz 4: Aktienverluste NICHT mit Zinsen verrechenbar"""
@@ -110,7 +112,7 @@ class TestTopf2Aktien:
             aktien_verluste=-20_000.0,
         )
         erg = berechne_verlusttoepfe(inp)
-        assert erg.kap_z19 == pytest.approx(5_000.0, abs=0.01)  # Zinsen unbeeinflusst
+        assert erg.steuerpflichtig == pytest.approx(4_000.0)
         assert erg.kap_z20 == 0.0
         assert erg.vortrag_neu.aktien == pytest.approx(-20_000.0, abs=0.01)
 
@@ -123,7 +125,8 @@ class TestTopf2Aktien:
         vv = VerlustvortragState(aktien=-7_000.0)
         erg = berechne_verlusttoepfe(inp, vortrag_vorjahr=vv)
         # Netto: 12000 - 2000 - 7000 = 3000
-        assert erg.kap_z20 == pytest.approx(3_000.0, abs=0.01)
+        assert erg.kap_z20 == pytest.approx(12_000.0)
+        assert erg.steuerpflichtig == pytest.approx(2_000.0)
         assert erg.vortrag_neu.aktien == 0.0
 
     def test_warnung_aktienverlust_mit_sonstigen(self):
@@ -135,81 +138,16 @@ class TestTopf2Aktien:
         erg = berechne_verlusttoepfe(inp)
         assert any('§20 Abs. 6 Satz 4' in w for w in erg.warnungen)
 
-# ── Topf 3: Termingeschäfte (§ 20 Abs. 6 Satz 5) ────────────────────────────
+# ── Termingeschäfte: keine Grenze mehr (JStG 2024) ───────────────────────────
 
-class TestTopf3Termingeschaefte:
-
-    def test_cap_greift_bei_grossem_verlust(self):
-        """30.000 EUR Verlust → nur 20.000 verrechenbar, 10.000 Vortrag"""
-        inp = KapitaleinkunfteInput(
-            steuerjahr=2025,
-            termin_gewinne=25_000.0, termin_verluste=-30_000.0,
-        )
-        erg = berechne_verlusttoepfe(inp)
-        assert erg.termin_cap_anwendbar
-        assert erg.termin_verlust_vortrag_neu == pytest.approx(-10_000.0, abs=0.01)
-
-    def test_cap_kein_vortrag_wenn_unter_grenze(self):
-        """15.000 EUR Verlust → komplett verrechenbar, kein Vortrag"""
-        inp = KapitaleinkunfteInput(
-            steuerjahr=2025,
-            termin_gewinne=20_000.0, termin_verluste=-15_000.0,
-        )
-        erg = berechne_verlusttoepfe(inp)
-        assert erg.termin_verlust_vortrag_neu == 0.0
-
-    def test_stillhalter_als_gegenrechnung(self):
-        """Stillhalterprämien vergrößern die verrechenbaren Beträge"""
-        inp = KapitaleinkunfteInput(
-            steuerjahr=2025,
-            stillhalter_praemien=15_000.0, stillhalter_glatt=-2_000.0,
-            termin_verluste=-20_000.0,
-        )
-        erg = berechne_verlusttoepfe(inp)
-        # Gegenrechnung = 15.000 (Stillhalter) + 0 (Termingewinn) = 15.000
-        # Cap: min(20.000, 20.000) = 20.000, kann: min(20.000, 15.000) = 15.000
-        assert erg.termin_verlust_verrechenbar == pytest.approx(-15_000.0, abs=0.01)
-        assert erg.termin_verlust_vortrag_neu == pytest.approx(-5_000.0, abs=0.01)
-
-    def test_vortrag_termin_vorjahr(self):
-        """Terminvortrag aus Vorjahr erhöht die zu verrechnenden Verluste"""
-        inp = KapitaleinkunfteInput(
-            steuerjahr=2025,
-            termin_gewinne=25_000.0, termin_verluste=-5_000.0,
-        )
-        vv  = VerlustvortragState(termingeschaefte=-18_000.0)
-        erg = berechne_verlusttoepfe(inp, vortrag_vorjahr=vv)
-        # Verlust total = -5.000 - 18.000 = -23.000
-        # Cap: min(23.000, 20.000) = 20.000
-        # Kann verrechnen: min(20.000, 25.000) = 20.000
-        assert erg.termin_verlust_verrechenbar == pytest.approx(-20_000.0, abs=0.01)
-        assert erg.termin_verlust_vortrag_neu == pytest.approx(-3_000.0, abs=0.01)
-
-    def test_termin_gewinn_ohne_verlust_kein_cap(self):
-        """Nur Termingewinne, kein Verlust → Cap nicht relevant"""
-        inp = KapitaleinkunfteInput(
-            steuerjahr=2025, termin_gewinne=10_000.0)
-        erg = berechne_verlusttoepfe(inp)
-        assert not erg.termin_cap_anwendbar
-
-    def test_termingeschaefte_nicht_mit_topf1_verwechseln(self):
-        """Terminverluste gehen in Topf 3, NICHT in Topf 1-Verluste"""
-        inp = KapitaleinkunfteInput(
-            steuerjahr=2025,
-            dividenden=5_000.0,
-            termin_verluste=-25_000.0,  # Über Cap
-        )
-        erg = berechne_verlusttoepfe(inp)
-        # Dividenden bleiben in Topf 1, werden durch Terminverluste nicht reduziert
-        assert erg.kap_z19 == pytest.approx(5_000.0, abs=0.01)
-        # Aber Terminvortrag entsteht
-        assert erg.vortrag_neu.termingeschaefte < 0
-
-    def test_warnung_bei_cap_ueberschreitung(self):
-        inp = KapitaleinkunfteInput(
-            steuerjahr=2025, termin_verluste=-25_000.0)
-        erg = berechne_verlusttoepfe(inp)
-        assert any('20.000 EUR-Cap' in w for w in erg.warnungen)
+@pytest.mark.parametrize('ein,soll', [
+    (dict(stillhalter_praemien=10_000.0, termin_verluste=-1_000.0), 9_000.0),
+    (dict(dividenden=5_000.0, termin_verluste=-3_000.0), 2_000.0),
+    (dict(termin_gewinne=40_000.0, termin_verluste=-30_000.0), 10_000.0),
+    (dict(dividenden=1_000.0, aktien_gewinne=500.0), 1_500.0)])
+def test_saldo_zeile_19(ein, soll):
+    erg = berechne_verlusttoepfe(KapitaleinkunfteInput(steuerjahr=2025, **ein))
+    assert erg.kap_z19 == pytest.approx(soll)
 
 # ── Sparer-Pauschbetrag ───────────────────────────────────────────────────────
 

@@ -4,7 +4,6 @@ Testet Vorabpauschale-Engine gegen § 18 InvStG Berechnungsregeln.
 Basiszins-Werte offiziell verifiziert gegen BMF-Schreiben.
 """
 import sys, pytest
-sys.path.insert(0, '/home/claude')
 from vorabpauschale import (
     berechne_vorabpauschale, compute_vorabpauschale,
     ETFPosition, BASISZINS, TEILFREISTELLUNG, _erster_werktag

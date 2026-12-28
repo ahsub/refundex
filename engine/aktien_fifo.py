@@ -163,7 +163,7 @@ def compute_aktien_fifo(
             )
             fifo[tx.isin].append(lot)
 
-        elif tx.qty < 0 and is_target:
+        elif tx.qty < 0:
             # ── VERKAUF → FIFO-Auflösung und G/V-Berechnung ──────────────
             to_sell    = abs(tx.qty)
             erloese    = abs(tx.amount_eur)   # Verkaufserlös in EUR
@@ -171,6 +171,7 @@ def compute_aktien_fifo(
             isin       = tx.isin
 
             if not fifo[isin]:
+                if not is_target: continue
                 ergebnis.warnungen.append(
                     f'FIFO leer für {tx.symbol} ({isin}) am {tx.date} — '
                     f'Anschaffungsdaten unvollständig. Ggf. ältere XML-Exporte importieren.')
@@ -198,6 +199,10 @@ def compute_aktien_fifo(
             erloes_antl = erloese * anteil
             gewinn      = erloes_antl - ak_gesamt
 
+            if not is_target: continue   # Vorjahr: nur Bestand verbrauchen
+            if qty_remain > EPS:
+                ergebnis.warnungen.append(f'FIFO unvollständig für {tx.symbol} am {tx.date}')
+
             ergebnis.verkaufe.append(AktienVerkauf(
                 date        = tx.date,
                 isin        = tx.isin,
@@ -215,11 +220,8 @@ def compute_aktien_fifo(
 
 if __name__ == '__main__':
     import sys
-    XMLS = [
-        '/mnt/user-data/uploads/1782742593101_Steuerauswertung.xml',
-        '/mnt/user-data/uploads/1782742593100_Steuerauswertung-2.xml',
-        '/mnt/user-data/uploads/1782742593100_Steuerauswertung-3.xml',
-    ]
+    import sys
+    XMLS = sys.argv[1:]   # Aufruf: python aktien_fifo.py 2023.xml 2024.xml 2025.xml
     erg = compute_aktien_fifo(XMLS, '2025')
     print(f'\n══ Aktien-FIFO 2025 ══')
     print(f'  Aktienverkäufe: {len(erg.verkaufe)}')

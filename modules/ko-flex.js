@@ -827,6 +827,36 @@ function buildActivitySummary(trades, positions, fxRateMap) {
 }
 
 
+// ── ANRECHENBARE QUELLENSTEUER (Anlage KAP Zeile 41) ─────────────────────────
+// Höchstsätze auf die Bruttodividende. Länder mit DBA: Satz für Privatanleger.
+// BR: kein DBA mit Deutschland, brasilianischer Satz bis 31.12.2025 15 %.
+export const QST_HOECHSTSATZ = {
+  US: .15, DK: .15, NL: .15, CH: .15, NO: .15, SE: .15, FI: .15, AT: .15, BE: .15,
+  ES: .15, IT: .15, PL: .15, JP: .15, CA: .15, FR: .15, IE: .15, BR: .15, GB: 0,
+};
+
+/**
+ * Anrechenbare Quellensteuer eines Steuerjahres, je Wertpapier begrenzt auf den
+ * Höchstsatz. Erstattungen im Folgejahr mindern den Betrag, sobald auch die
+ * Datei des Folgejahres geladen ist (z. B. US-REITs mit Kapitalrückzahlung).
+ */
+export function berechneAnrechenbareQst(buchungen, jahr) {
+  const je = {};
+  for (const b of buchungen) {
+    if (!b.datum.startsWith(String(jahr))) continue;
+    const e = je[b.symbol] = je[b.symbol] || { land: b.land, div: 0, qst: 0 };
+    if (b.land) e.land = b.land;
+    if (b.steuer) e.qst -= b.eur; else e.div += b.eur;
+  }
+  let einbehalten = 0, anrechenbar = 0; const unbekannt = new Set();
+  for (const e of Object.values(je)) {
+    einbehalten += e.qst;
+    if (e.qst > 0.005 && QST_HOECHSTSATZ[e.land] === undefined) { unbekannt.add(e.land || '?'); continue; }
+    anrechenbar += Math.max(0, Math.min(e.qst, e.div * (QST_HOECHSTSATZ[e.land] || 0)));
+  }
+  return { einbehalten: round2(einbehalten), anrechenbar: round2(anrechenbar), unbekannt: [...unbekannt], jeWertpapier: je };
+}
+
 // ── ACTIVITY XML PARSER ──────────────────────────────────────────────────────
 //
 // Parst den CapTrader Flex Query XML Export (format="XML" in der Query-Konfiguration).
@@ -844,7 +874,7 @@ function buildActivitySummary(trades, positions, fxRateMap) {
 // Wichtige Erkenntnisse aus der XML-Analyse:
 //   - KEINE ClosedLots-Sektion (CapTrader liefert diese nicht)
 //   - P&L steckt im Close-Trade (openCloseIndicator='C', fifoPnlRealized)
-//   - Z.21/Z.24 = Cash-Basis (§20 EStG): SELL-netCash=Z.21, BUY-netCash=Z.24
+//   - Einnahmen/Kosten = Cash-Basis (§20 EStG): SELL-netCash=Z.21, BUY-netCash=Z.24
 //     (validiert vs. PWC 2024: Δ=0,01 EUR Rundung; kein FIFO-Matching nötig)
 //   - Teilfills: mehrere Trade-Einträge pro ibOrderID → über ibOrderID aggregieren
 //   - OPT notes-Codes: Ep=Verfall, A=Assignment, P=Combo, MLG=ManualLeg
@@ -926,6 +956,29 @@ export function parseActivityXML(xmlText) {
     'Withholding Tax':               'FRTAX',
     'Other Fees':                    'OFEE',
   };
+  // Alle Dividenden- und Dividenden-Quellensteuerbuchungen mit dem Datum der
+  // Ausschüttung (settleDate), auch Korrekturen aus dem Folgejahr. Grundlage
+  // für berechneAnrechenbareQst(); wird über alle geladenen Dateien gesammelt.
+  const qstBuchungen = cashEls
+    .filter(el => ['Dividends','Payment In Lieu Of Dividends','Withholding Tax'].includes(el.getAttribute('type')) &&
+                  el.getAttribute('levelOfDetail') === 'SUMMARY' && el.getAttribute('symbol'))
+    .map(el => ({
+      datum:   (el.getAttribute('settleDate') || el.getAttribute('dateTime') || el.getAttribute('reportDate') || '').replace(/^(\d{4})(\d\d)(\d\d).*$/, '$1-$2-$3').slice(0, 10),
+      gebucht: el.getAttribute('reportDate') || '',
+      symbol:  el.getAttribute('symbol'),
+      land:    el.getAttribute('issuerCountryCode') || '',
+      steuer:  el.getAttribute('type') === 'Withholding Tax',
+      text:    el.getAttribute('description') || '',
+      eur:     parseFloat(el.getAttribute('amount') || '0') * (parseFloat(el.getAttribute('fxRateToBase') || '1') || 1),
+    }));
+  // Guthabenzinsen und Wertpapierleihe (Sollzinsen sind nicht abziehbar, § 20 Abs. 9 EStG)
+  const zinsBuchungen = cashEls
+    .filter(el => el.getAttribute('type') === 'Broker Interest Received' && el.getAttribute('levelOfDetail') === 'SUMMARY')
+    .map(el => ({
+      jahr: (el.getAttribute('settleDate') || el.getAttribute('reportDate') || el.getAttribute('dateTime') || '').slice(0, 4),
+      eur:  parseFloat(el.getAttribute('amount') || '0') * (parseFloat(el.getAttribute('fxRateToBase') || '1') || 1),
+    }));
+
   const dividendsRaw = cashEls
     .filter(el => {
       const type = el.getAttribute('type') || '';
@@ -1023,18 +1076,25 @@ export function parseActivityXML(xmlText) {
     // Punkt A (09.08.2026): Dividenden- und Zins-Quellensteuer getrennt.
     // Nur divWhtEur ist für Z.41 (anrechenbare ausländische QSt) relevant —
     // interestWhtEur ist inländische Zins-Abzugssteuer, gehört nicht dorthin.
-    const divWhtEur = dividends
-      .filter(d => d.isDividendWht && (d.date || '').startsWith(yr))
-      .reduce((s, d) => s + Math.abs(d.amountEur), 0);
-    const interestWhtEur = dividends
+    // 28.12.2026: Vorzeichen bleibt erhalten. Vorher zählte Math.abs() jede
+    // Erstattung und jeden Storno als zusätzliche Steuer.
+    const divWhtEur = berechneAnrechenbareQst(qstBuchungen, yr).anrechenbar;
+    const interestWhtEur = Math.max(0, -dividends
       .filter(d => d.isInterestWht && (d.date || '').startsWith(yr))
-      .reduce((s, d) => s + Math.abs(d.amountEur), 0);
+      .reduce((s, d) => s + d.amountEur, 0));
+    const divEur = qstBuchungen
+      .filter(b => !b.steuer && b.datum.startsWith(yr)).reduce((s, b) => s + b.eur, 0);
+    const zinsEur = zinsBuchungen.filter(b => b.jahr === yr).reduce((s, b) => s + b.eur, 0);
 
     yearlyResults[yr] = {
       optGainEur:  round2(optGainEur),
       optLossEur:  round2(optLossEur),
       stkGainEur:  round2(stkGainEur),
       stkLossEur:  round2(stkLossEur),
+      // Feldnamen historisch (von kap.html gelesen), nicht die Formularzeilen
+      z7_dividenden:     round2(divEur),
+      z14_zinsen:        round2(zinsEur),
+      z41_quellensteuer: round2(divWhtEur),
       // Dividenden aus summary (bereits korrekt berechnet)
       divCount:    dividends.filter(d => d.activityCode === 'DIV').length,
       whtCount:    dividends.filter(d => d.activityCode === 'FRTAX').length,
@@ -1052,6 +1112,7 @@ export function parseActivityXML(xmlText) {
     yearlyResults,
     trades:       allTrades,
     eaeTrades,          // Separat für Journal/Options-Dokumentation
+    qstBuchungen,       // Dividenden + Dividenden-Quellensteuer nach Ausschüttungsdatum
     dividends,          // Dividenden + QSt für Säule 2 (bereits um Korrekturbuchungen bereinigt)
     correctionBookings, // 2.14: ausgeschlossene Korrekturbuchungen (Transparenz/Audit-Trail)
     positions,
@@ -1066,7 +1127,7 @@ export function parseActivityXML(xmlText) {
       cashTotal:     cashEls.length,
       dividendCount: dividends.filter(d => d.activityCode === 'DIV').length,
       frtaxCount:    dividends.filter(d => d.activityCode === 'FRTAX').length,
-      parser:        'parseActivityXML_v1.3',
+      parser:        'parseActivityXML_v1.4',
       parsedAt:      new Date().toISOString(),
     },
   };

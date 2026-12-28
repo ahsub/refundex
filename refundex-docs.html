@@ -277,8 +277,8 @@
       <table>
         <tr><th>Section</th><th>Inhalt</th><th>Verwendet für</th></tr>
         <tr><td>Account Information</td><td>Name, Kontotyp</td><td>Konto-Erkennung, DOCX-Header</td></tr>
-        <tr><td>Trades</td><td>Alle Käufe/Verkäufe mit FIFO-G/V</td><td>Z.8/9/12/13 Anlage KAP</td></tr>
-        <tr><td>Cash Transactions</td><td>Dividenden, WHT, Zinsen</td><td>Z.7/14/41 Anlage KAP</td></tr>
+        <tr><td>Trades</td><td>Alle Käufe/Verkäufe mit FIFO-G/V</td><td>Z.19/20/22/23 Anlage KAP</td></tr>
+        <tr><td>Cash Transactions</td><td>Dividenden, WHT, Zinsen</td><td>Z.18/19/41 Anlage KAP</td></tr>
       </table>
     </section>
 
@@ -315,10 +315,10 @@
       <h3>Cash Transactions</h3>
       <table>
         <tr><th>Type</th><th>Bedeutung</th><th>KAP-Zeile</th></tr>
-        <tr><td><code>Dividends</code></td><td>Bardividenden</td><td>Z.7</td></tr>
-        <tr><td><code>Payment In Lieu Of Dividends</code></td><td>Ersatzdividenden (Leerverkauf)</td><td>Z.7</td></tr>
+        <tr><td><code>Dividends</code></td><td>Bardividenden</td><td>Z.19</td></tr>
+        <tr><td><code>Payment In Lieu Of Dividends</code></td><td>Ersatzdividenden (Wertpapierleihe)</td><td>Z.19</td></tr>
         <tr><td><code>Withholding Tax</code></td><td>Ausländische Quellensteuer</td><td>Z.41</td></tr>
-        <tr><td><code>Broker Interest Received</code></td><td>Guthabenzinsen</td><td>Z.14</td></tr>
+        <tr><td><code>Broker Interest Received</code></td><td>Guthabenzinsen</td><td>Z.18</td></tr>
         <tr><td><code>Broker Interest Paid</code></td><td>Sollzinsen (Margin)</td><td>—</td></tr>
       </table>
     </section>
@@ -345,13 +345,12 @@ Trades_Cash_Transactions_2025.csv</code></pre>
 
       <table>
         <tr><th>KAP-Zeile</th><th>Bezeichnung</th><th>Quelle</th></tr>
-        <tr><td>Z.7</td><td>Kapitalerträge (Dividenden)</td><td>Cash Transactions</td></tr>
-        <tr><td>Z.8</td><td>Gewinne aus Aktienveräußerung</td><td>Trades FifoPnL</td></tr>
-        <tr><td>Z.9</td><td>Verluste aus Aktienveräußerung</td><td>Trades FifoPnL</td></tr>
-        <tr><td>Z.12</td><td>Termingeschäftsgewinne</td><td>Trades FifoPnL</td></tr>
-        <tr><td>Z.13</td><td>Termingeschäftsverluste §20 Abs.6</td><td>Trades FifoPnL</td></tr>
-        <tr><td>Z.14</td><td>Zinserträge</td><td>Cash Transactions</td></tr>
-        <tr><td>Z.17</td><td>Freistellungsauftrag</td><td>Manuell</td></tr>
+        <tr><td>Z.18</td><td>Zinsen, Wertpapierleihe</td><td>Cash Transactions</td></tr>
+        <tr><td>Z.19</td><td>Ausländische Kapitalerträge (Saldo)</td><td>Trades + Cash Transactions</td></tr>
+        <tr><td>Z.20</td><td>darin Aktiengewinne</td><td>Trades FIFO</td></tr>
+        <tr><td>Z.22</td><td>darin Verluste ohne Aktien</td><td>Trades</td></tr>
+        <tr><td>Z.23</td><td>darin Aktienverluste</td><td>Trades FIFO</td></tr>
+        <tr><td>Z.17</td><td>Pauschbetrag bei anderen Banken</td><td>Manuell</td></tr>
         <tr><td>Z.41</td><td>Anrechenbare Quellensteuer</td><td>Cash Transactions</td></tr>
       </table>
     </section>
@@ -425,7 +424,7 @@ const result = parseFlexFile(csvText);
         <tr><th>Topf</th><th>Einkunftsart</th><th>Gesetz</th><th>Verlustausgleich</th></tr>
         <tr><td>Topf 1</td><td>Dividenden, Zinsen, Stillhalterprämien</td><td>§20 Abs.1</td><td>Intern unbeschränkt</td></tr>
         <tr><td>Topf 2</td><td>Aktienveräußerungsgewinne/-verluste</td><td>§20 Abs.2 Nr.1</td><td>Nur mit Topf 2</td></tr>
-        <tr><td>Topf 3</td><td>Termingeschäfte (Optionen Long, Futures)</td><td>§20 Abs.6 Satz 5</td><td>Max. €20.000/Jahr</td></tr>
+        <tr><td>Topf 1</td><td>Termingeschäfte (Optionen Long, Futures)</td><td>§20 Abs.2 Nr.3</td><td>Keine Grenze seit JStG 2024</td></tr>
       </table>
     </section>
 
@@ -435,7 +434,7 @@ const result = parseFlexFile(csvText);
       <div class="warn">
         Refundex ist ein <strong>Hilfsmittel zur Vorbereitung</strong> der Steuererklärung, kein steuerrechtliches Beratungsinstrument. Die berechneten Werte sind eine Vorabschätzung auf Basis der IBKR-Daten. Für die korrekte steuerliche Behandlung ist ein Steuerberater hinzuzuziehen, insbesondere bei:
         <ul style="margin-top:0.5rem">
-          <li>Call/Put Assignments und deren Behandlung als Z.8 oder Z.12</li>
+          <li>Call/Put Assignments und deren Behandlung als Aktien- oder Optionsergebnis</li>
           <li>Vorabpauschale auf ETFs (§18 InvStG)</li>
           <li>Gold-ETCs (§23 EStG)</li>
           <li>Verlustvorträgen aus Vorjahren</li>

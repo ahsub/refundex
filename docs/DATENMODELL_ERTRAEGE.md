@@ -65,7 +65,7 @@ PDF (Phase 3)  ──► Adapter 3 ─┘         (dieser Kontrakt)      │
   "quelle": {
     "adapter": "FLEX_QUERY",
     "adapterVersion": "1.0",
-    "belegRef": "CashTransactions Zeile 214, U12074449_2025.csv",
+    "belegRef": "CashTransactions Zeile 214, U1234567_2025.csv",
     "erfasstAm": "2026-07-03T12:00:00Z",
     "reviewStatus": "NICHT_ERFORDERLICH"
   },
@@ -103,7 +103,7 @@ PDF (Phase 3)  ──► Adapter 3 ─┘         (dieser Kontrakt)      │
 {
   "schemaVersion": "1.0",
   "erstelltAm": "2026-07-03T12:00:00Z",
-  "kontoLabel": "U12074449 (Gemeinschaftskonto)",
+  "kontoLabel": "U1234567 (Gemeinschaftskonto)",
   "kontoTyp": "GEMEINSCHAFT",
   "datensaetze": [ /* ErtragsDatensatz[] */ ]
 }

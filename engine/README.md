@@ -6,55 +6,34 @@ Python-basierte Steuerberechnungs-Engine für deutsche IBKR/CapTrader-Depot-Ausw
 
 | Datei | § EStG | Topf | Status |
 |-------|--------|------|--------|
-| `fifo_fx.py` | § 20 Abs. 2 Nr. 7, Rn. 131 BMF | 1 | ✅ v1.1 |
-| `kapmassnm.py` | § 20 Abs. 4a (SO/TO/TC/DW) | 1 | ✅ v1.0 |
+| `fifo_fx.py` | § 20 Abs. 2 Nr. 7, Rn. 131 BMF | allgemein | ✅ v1.1 |
+| `kapmassnm.py` | § 20 Abs. 4a (SO/TO/TC/DW) | allgemein | ✅ v1.0 |
 | `vorabpauschale.py` | § 18 InvStG, § 20 InvStG | KAP-INV | ✅ v1.0 |
-| `verlusttoepfe.py` | § 20 Abs. 6 Satz 3/4/5 | 1+2+3 | ✅ v1.0 |
-| `aktien_fifo.py` | § 20 Abs. 2 Nr. 1 | **2 (Aktien)** | ✅ v1.0 |
-| `termingeschaefte.py` | § 20 Abs. 2 Nr. 3 | **3 (Termin, Cap 20k)** | ✅ v1.0 |
+| `neuberechnung.py` | Rechenlauf mit Eingangsprüfung | — | ✅ v1.0 |
+| `verlusttoepfe.py` | § 20 Abs. 6 | allgemein + Aktien | ✅ v2.0 |
+| `aktien_fifo.py` | § 20 Abs. 2 Nr. 1 | Aktien | ✅ v1.0 |
+| `termingeschaefte.py` | § 20 Abs. 2 Nr. 3 | allgemein | ✅ v1.0 |
 | `build_report.py` | Anlage KAP HTML | — | ✅ v3.0 |
 | `config.py` | Konfiguration | — | ✅ v1.0 |
 
-## Tests: 95/95 ✅
+## Verlustverrechnung (seit JStG 2024)
 
-```
-test_fifo_fx.py          18 Tests
-test_kapmassnm.py        11 Tests
-test_vorabpauschale.py   25 Tests
-test_verlusttoepfe.py    25 Tests
-test_aktien_fifo.py       8 Tests
-test_termingeschaefte.py  8 Tests
-```
+- **Allgemeiner Topf:** Dividenden, Zinsen, Stillhaltergeschäfte, Termingeschäfte, Währungen, Kapitalmaßnahmen. Keine 20.000-EUR-Grenze mehr.
+- **Aktientopf:** Aktienverluste nur gegen Aktiengewinne (§ 20 Abs. 6 Satz 4 EStG). Laut BVerfG vom 17.11.2026 (2 BvL 3/21) verfassungswidrig, bis zur Neuregelung weiter anwendbar, längstens für Erträge bis 31.12.2027.
 
-## Verlustverrechnungstöpfe
+Zeile 19 ist der Saldo aller Erträge, die Zeilen 20, 22 und 23 sind darin enthalten.
 
-```
-TOPF 1 — Allgemein (§ 20 Abs. 6 Satz 3)
-├── Dividenden / Zinsen / SYEP         fifo_fx.py + build_report.py
-├── Stillhalterprämien / FX            fifo_fx.py
-├── Kapitalmaßnahmen (SO/TO/DW)        kapmassnm.py
-└── Zertifikate / Knock-Outs           ⬜ (zertifikate.py geplant)
+## Eingangsprüfung
 
-TOPF 2 — Aktien (§ 20 Abs. 6 Satz 4)  aktien_fifo.py
-├── Nur mit Aktiengewinnen verrechenbar
-└── FIFO je ISIN, jahresübergreifend
-
-TOPF 3 — Termingeschäfte (§ 20 Abs. 6 Satz 5)  termingeschaefte.py
-├── Long-Optionen / CFD / Futures / Warrants
-├── Verrechenbar mit Termin-Gewinnen + Stillhalterprämien
-└── MAX 20.000 EUR Verlust/Jahr → verlusttoepfe.py
-```
-
-**Häufige Irrtümer (bereits abgefangen):**
-- Knock-Out Zertifikate → Topf 1 (keine Termingeschäfte!)
-- Stillhalter-Verluste → Topf 1 (kein Cap!)
-- Long-Option-Verluste → Topf 3 (Cap 20.000 EUR!)
+`neuberechnung.py` meldet FEHLER bei fehlenden Feldern, unvollständigem Jahr, unbekannten Buchungsarten,
+gekauften Optionen und wenn Trades und Statement of Funds nicht zusammenpassen. Dann sind die Zahlen nicht verwendbar.
 
 ## Quickstart
 
 ```bash
-python build_report.py  # → output/Steuerreport_YYYY.html
-pytest tests/ -v        # → 95/95 ✅
+python neuberechnung.py 2025 2023.xml 2024.xml 2025.xml 2026.xml   # Werte der Anlage KAP
+python build_report.py     # HTML-Report, Dateien nach engine/data/ (siehe config.py)
+pytest tests/ -v           # Tests mit echten Daten nur mit REFUNDEX_TESTDATEN=<Ordner>, sonst übersprungen
 ```
 
 ---

@@ -80,7 +80,7 @@ Der wichtigste wiederkehrende Betriebsprozess (Roadmap-Item 1.6). Reihenfolge ei
 
 1. **BMF-Basiszins besorgen:** Das BMF veröffentlicht den Basiszins nach §18 Abs. 4 InvStG jeweils Anfang Januar per BMF-Schreiben (Referenzen: 2025 = 2,53 %, BMF 10.01.2025, GZ IV C 1 - S 1980/00230/009/002; 2026 = 3,20 %, BMF 13.01.2026, GZ IV C 1 - S 1980/00230/012/001). **Nur amtliche Quelle verwenden, GZ dokumentieren.**
 2. **Wert eintragen in BEIDEN Rechenwelten** (bis Konsolidierung ROADMAP 2.1): `BASISZINS`-Konstante in kap.html **und** `vorabpauschale.py`. Drift zwischen beiden ist ein bekanntes Risiko (STRATEGIE W2).
-3. **Freibeträge prüfen:** Sparer-Pauschbetrag (Stand 2026: 1.000 € / 2.000 € zusammenveranlagt), 20.000-€-Cap Termingeschäfte (§20 Abs. 6 — Rechtsprechung beobachten, Verfassungsmäßigkeit umstritten).
+3. **Freibeträge prüfen:** Sparer-Pauschbetrag (Stand 2026: 1.000 € / 2.000 € zusammenveranlagt), 20.000-€-Grenze für Termingeschäfte ist seit JStG 2024 entfallen.
 4. **Rechtsänderungs-Review:** §20, §18 InvStG, §23 EStG, Anlage-KAP-Formularänderungen des neuen Jahres (Zeilennummern können sich verschieben!).
 5. **Regressionstest:** `pytest` (Soll: 99/99 grün) + ein Vorjahres-Referenzdatensatz durch kap.html laufen lassen und gegen bekannte Steuerbescheinigungs-Werte abgleichen.
 6. **Hilfe-Module aktualisieren** (refundex-docs), insbesondere `etf.md` (Basiszins) und `faq.md`.

@@ -39,13 +39,13 @@ zukunftssichere Primärformat:
 ```xml
 <FlexQueryResponse queryName="Steuerauswertung" type="AF">
   <FlexStatements count="1">
-    <FlexStatement accountId="U12074449" fromDate="2026-01-01" toDate="2026-08-05">
+    <FlexStatement accountId="U1234567" fromDate="2026-01-01" toDate="2026-08-05">
 
       <!-- Trades: ein Eintrag pro Fill -->
       <!-- Teilfills: mehrere <Trade>-Einträge mit gleicher ibOrderID → über ibOrderID aggregieren -->
       <Trades>
         <Trade
-          accountId="U12074449"
+          accountId="U1234567"
           symbol="AAPL"
           description="APPLE INC"
           assetCategory="STK"             <!-- STK | OPT | CASH(FX, ignorieren) -->

@@ -3,21 +3,18 @@ pytest test_kapmassnm.py
 Testet Kapitalmaßnahmen-Engine gegen BubbleTax-Referenzwerte.
 """
 import sys, pytest
-sys.path.insert(0, '/home/claude')
 from kapmassnm import compute_kapmassnm, _handle_spin_off, _handle_delisting, CorporateActionRaw
 
-XMLS = [
-    '/mnt/user-data/uploads/1782742593101_Steuerauswertung.xml',
-    '/mnt/user-data/uploads/1782742593100_Steuerauswertung-2.xml',
-    '/mnt/user-data/uploads/1782742593100_Steuerauswertung-3.xml',
-]
+from tests.conftest import XMLS, VORHANDEN, echte_daten
 
 @pytest.fixture(scope='module')
 def report_2025():
+    if not VORHANDEN: pytest.skip('REFUNDEX_TESTDATEN nicht gesetzt')
     return compute_kapmassnm(XMLS, '2025')
 
 @pytest.fixture(scope='module')
 def report_2024():
+    if not VORHANDEN: pytest.skip('REFUNDEX_TESTDATEN nicht gesetzt')
     return compute_kapmassnm(XMLS, '2024')
 
 # ── ENVXW 2025 ───────────────────────────────────────────────────────────────

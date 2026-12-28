@@ -114,6 +114,7 @@ Diese Liste ist Teil der Roadmap, damit sie nicht in jeder Session neu diskutier
 | 1.6 | 06.08.2026 | Phase 2: 2.10
 | 1.7 | 07.08.2026 |
 | 2.3 | 09.08.2026 | Gegenprüfung alle 3 Jahre (2023/2024/2025 XML vs. PWC-PDF): 2023 ✅ (0 Trades/0 EUR), 2024 ✅ (Δ=0,01/0,00 EUR), 2025 ✅ (Δ=0,06/0,11 EUR gegen Transaktionsliste). PWC-Summary-Bug 2025 entdeckt: Line 21 fehlt komplett, Line 24 unter falscher Zeile (Line 22). Dual-Mode-Gate bereinigt: FIFO raus, Cash-Basis rein, Gegenprüfungen bestätigt. Beta-Anforderung: PDF-Upload neben XML nötig. Neuer ROADMAP-Punkt Phase F. |
+| 2.11 | 28.12.2026 | **Fehlerkorrekturen (Bugfix, Maintenance-Mode-konform).** (1) Anlage KAP: Zeilen 18, 19, 20, 22, 23, 41 statt 7, 8, 9, 12, 13, 14; bis Steuerjahr 2024 zusätzlich 21 und 24. (2) 20.000-€-Grenze entfernt (JStG 2024). (3) PDF-Import: Saldo der Zeile 19 wurde als Dividende übernommen, Optionen kamen ein zweites Mal hinzu, die Werte je Inhaber wurden nochmals halbiert. (4) XML-Import: Dividenden und Zinsen fehlten, Erstattungen erhöhten die Quellensteuer. (5) Engine: Doppelzählung der EUR-Buchungen im Statement of Funds, Aktien-FIFO ohne Verkäufe der Vorjahre, Doppelzählung der Prämien bei Terminverlusten; neuer Rechenlauf `neuberechnung.py`. (6) Kontonummer durch Platzhalter ersetzt. **Korrektur zu 2.3:** Die 2025 fehlenden Zeilen 21/24 sind kein PWC-Fehler, das Formular 2025 enthält sie nicht mehr. |
 | 2.10 | 10.08.2026 | Lizenz-Klärung 2.18: `uebber/ibkr-german-tax-declaration-engine` steht unter MIT-Lizenz (LICENSE-Datei geprüft) — kein rechtliches Hindernis für Übernahme in V2. Würdigungs-Plan dokumentiert (THIRD-PARTY-NOTICES.md bei V2-Start, Quellenangabe bei konkreter Code-/Muster-Übernahme). |
 | 2.9 | 10.08.2026 | Architektur-Recherche-Notiz 2.18 ergänzt: modulare ES6-Struktur für V2, inspiriert von externem Referenzprojekt (uebber/ibkr-german-tax-declaration-engine, Python). Konkrete übernehmenswerte Muster dokumentiert: Corporate-Actions-Parser-Modul, SOY/EOY-Validierungs-Gate, strukturierte Data-Gap-Sammlung, Options↔Aktien-Matching statt Dedupe, Law-as-data-Registry-Muster. Reine Recherche/Doku, kein Bau — unter Refundex-Maintenance-Modus zulässig. |
 | 2.8 | 10.08.2026 | **✅ 2.17 GESCHLOSSEN.** Alle 4 Klärungsschritte durchlaufen: Diskrepanz aufgeklärt (DOCX-Metadaten-Zeitstempel → falscher Vergleichswert, war 2024er- statt 2025er-Daten), Methodik geklärt (netCashEur fehlerhaft, FifoPnlRealized unbrauchbar → FIFO-Nachrechnung via ko-tradedetail.js), PWC-Gegenprüfung mit Axels echten 2023-2025-Reports (2023/2025 exakt, 2024 Δ=0,03%), Fix implementiert (`updateAktienGainLossFIFO`, Commits `913a4332`/`d9ce69a8`/`8664f95b`). Nebenfund: echter Leerverkauf (CVS 13.05.2024) wurde als Datenlücke fehlinterpretiert — Aktien-FIFO auf zustandsbasierte Long/Short-Erkennung generalisiert (analog Options-Logik), verbessert 2024-Δ von 73,69€ auf 2,33€. Kein weiterer Handlungsbedarf. |
@@ -132,7 +133,7 @@ Diese Liste ist Teil der Roadmap, damit sie nicht in jeder Session neu diskutier
 
 ## Validierungsbefund 08.08.2026 — XML-Parser vs. PWC German Tax Report
 
-**Quelle:** Vergleich 2024_Complete.xml gegen U12074449_2024_PWC_DE_2.pdf (Ground Truth)
+**Quelle:** Vergleich 2024_Complete.xml gegen U1234567_2024_PWC_DE_2.pdf (Ground Truth)
 
 ### Drei strukturelle Diskrepanzen identifiziert
 
@@ -148,7 +149,7 @@ Die 4.345 EUR Differenz erklärt sich durch Positionen die 2025 geschlossen wurd
 (z.B. NVO 21MAR25 95P, AMSC 21FEB25 26P, AMSC 21FEB25 32C, VST 17JAN25 160C).
 
 **D2 — Gemeinschaftskonto-Split:**
-PWC erstellt getrennte Reports pro Inhaber (Axel / Christa F. Hildebrand) mit
+PWC erstellt getrennte Reports pro Inhaber (Inhaber 1 / Inhaber 2) mit
 je 50% der gemeinsamen Kapitalerträge. Der XML-Parser liefert 100% (Gesamtkonto).
 Refundex muss den 50%-Anteil NACH der Berechnung anwenden (Projektions-Schicht
 `projiziereErgebnis()` tut das bereits — aber nur für Z.18/Z.19, nicht für Z.21/Z.24).
@@ -290,7 +291,7 @@ Phase F (neu):    PDF-Upload + Cross-Validierung (s. Beta-Anforderung)  ⏳ offe
 **Methodik:** Cash-Basis-Formel (Z.21 = SELL-netCash × fxRateToBase,
 Z.24 = BUY-netCash × fxRateToBase) aus ko-flex.js v1.3 angewendet auf
 `2023_Complete.xml`, `2024_Complete.xml`, `2025_Complete.xml`. Verglichen gegen
-PWC German Tax Reports (`U12074449.YYYY.PWC_DE.pdf`).
+PWC German Tax Reports (`U1234567.YYYY.PWC_DE.pdf`).
 
 Voraussetzung bestätigt: **Alle Options-Trades in allen drei Jahren sind
 ausschließlich Stillhaltergeschäfte** (SELL mit qty<0 = Short-Open,
@@ -310,7 +311,7 @@ korrekt für den tatsächlichen Trading-Stil, nicht nur zufällig.
 
 ### PWC-Summary-Bug 2025
 
-Der PWC German Tax Report für 2025 (`U12074449.2025.PWC_DE 3.pdf`, 102 Seiten,
+Der PWC German Tax Report für 2025 (`U1234567.2025.PWC_DE 3.pdf`, 102 Seiten,
 51 Seiten je Inhaber) weist im Summary-Block auf Seite 1 einen **Darstellungsfehler** auf:
 
 1. **Line 21 („income from trading in derivatives") fehlt komplett** — nicht
@@ -451,7 +452,7 @@ Alle vier Schritte des Klärungsplans durchlaufen:
    | 2025 | 0,00 € | 0,00 € | exakt |
 
    Wichtiger Zwischenfund: PWC-PDF ist die 50 %-Pro-Person-Ansicht
-   (zweiter Kontoinhaber "Christa F Hildebrand" im Dokument identifiziert)
+   (zweiter Kontoinhaber "Inhaber 2" im Dokument identifiziert)
    — Vollkonto-Vergleich braucht ×2.
 
 4. **Fix implementiert:** `updateAktienGainLossFIFO()` in `kap.html` ersetzt

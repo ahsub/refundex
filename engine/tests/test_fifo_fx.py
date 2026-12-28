@@ -3,18 +3,14 @@ pytest test_fifo_fx.py
 Testet FX-FIFO-Engine gegen bekannte Sollwerte aus IBKR-XML + BubbleTax-Referenz.
 """
 import sys, pytest
-sys.path.insert(0, '/home/claude')
 from fifo_fx import fx_fifo_from_lines, parse_fx_transactions, compute_fifo
 import xml.etree.ElementTree as ET
 
-XMLS = [
-    '/mnt/user-data/uploads/1782742593101_Steuerauswertung.xml',
-    '/mnt/user-data/uploads/1782742593100_Steuerauswertung-2.xml',
-    '/mnt/user-data/uploads/1782742593100_Steuerauswertung-3.xml',
-]
+from tests.conftest import XMLS, VORHANDEN, echte_daten
 
 @pytest.fixture(scope='module')
 def all_lines():
+    if not VORHANDEN: pytest.skip('REFUNDEX_TESTDATEN nicht gesetzt')
     lines = []
     for p in XMLS:
         lines.extend(ET.parse(p).getroot().findall('.//StatementOfFundsLine'))
@@ -22,6 +18,7 @@ def all_lines():
 
 @pytest.fixture(scope='module')
 def fx_results(all_lines):
+    if not VORHANDEN: pytest.skip('REFUNDEX_TESTDATEN nicht gesetzt')
     return fx_fifo_from_lines(all_lines, '2025')
 
 # ── Strukturtests ────────────────────────────────────────────────────────────

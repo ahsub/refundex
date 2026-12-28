@@ -6,7 +6,7 @@ import os
 
 # ── Steuerjahr ────────────────────────────────────────────────────────────────
 STEUERJAHR = 2025
-KONTO_ID   = 'U12074449'
+KONTO_ID   = os.environ.get('REFUNDEX_KONTO', '')   # leer = aus der XML-Datei; nie echte Nummer committen
 
 # ── XML-Dateipfade (IBKR Flex Query Exporte) ─────────────────────────────────
 # Mindestens 3 Jahre für korrekten FIFO-Stack (Vorjahresdaten für offene Positionen)
@@ -16,6 +16,7 @@ XML_PFADE = [
     os.path.join(BASE_DIR, 'data', 'Steuerauswertung_2023.xml'),   # ältestes Jahr
     os.path.join(BASE_DIR, 'data', 'Steuerauswertung_2024.xml'),   # Vorjahr
     os.path.join(BASE_DIR, 'data', 'Steuerauswertung_2025.xml'),   # Steuerjahr
+    os.path.join(BASE_DIR, 'data', 'Steuerauswertung_2026.xml'),   # Folgejahr (optional: Steuererstattungen)
 ]
 
 # ── Output-Verzeichnis ────────────────────────────────────────────────────────
