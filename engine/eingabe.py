@@ -6,6 +6,7 @@ Was nur die App richtig lesen kann, lehnt die Engine ab, statt damit falsch zu r
 Tagesauszüge, Cash Transactions ohne „Summary“, Kurs 1 bei Fremdwährung, fremde oder unbekannte Basiswährung.
 """
 import re
+import sys
 import xml.etree.ElementTree as ET
 from datetime import datetime
 
@@ -33,8 +34,12 @@ def _zahl(e, k):
     except ValueError: return 0.0
 
 
-def lies(pfad):
-    """XML-Wurzel mit einheitlichen Datumsangaben. EingabeFehler bei nicht unterstützten Dateien."""
+_gemeldet = set()   # je Datei nur einmal auf der Konsole
+
+
+def lies(pfad, hinweise=None):
+    """XML-Wurzel mit einheitlichen Datumsangaben. EingabeFehler bei nicht unterstützten Dateien.
+    Unsicherheiten landen in der Liste hinweise. Ohne Liste stehen sie auf der Konsole (stderr)."""
     root = ET.parse(pfad).getroot()
     def ab(text): raise EingabeFehler(f'{pfad}: {text}')
     for e in root.iter():
@@ -60,4 +65,13 @@ def lies(pfad):
         if e.get('currency') != 'EUR' and _zahl(e, 'fxRateToBase') == 1:
             d = (e.get('tradeDate') or e.get('reportDate') or e.get('date') or e.get('dateTime') or '')[:10]
             if kurse.get((e.get('currency'), d)) != 1: ab(f'Umrechnungskurs 1 bei {e.get("currency")} am {d} ({e.tag})')
+    unsicher = []
+    if not basis - {None, ''}:
+        unsicher.append('Die Basiswährung des Kontos ist aus der Datei nicht erkennbar. Die Werte stimmen nur bei Basiswährung EUR')
+    if any(not c.get('levelOfDetail') for c in bar):
+        unsicher.append('Cash Transactions ohne Feld „Level of Detail“. Dividenden, Zinsen und Quellensteuer können doppelt gezählt sein')
+    for u in unsicher:
+        if hinweise is not None: hinweise.append(f'{pfad}: {u}')
+        elif (pfad, u) not in _gemeldet: print(f'Hinweis: {pfad}: {u}', file=sys.stderr)
+        _gemeldet.add((pfad, u))
     return root

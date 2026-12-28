@@ -1,8 +1,9 @@
 """Eingabeprüfung der Engine, nur erfundene Werte."""
-import json, os
+import json, os, re, subprocess, sys
 import pytest
 from eingabe import datum, lies, EingabeFehler
 from neuberechnung import berechne
+from tests.test_neuberechnung import basis
 
 with open(os.path.join(os.path.dirname(__file__), '..', '..', 'tests', 'datum_faelle.json'), encoding='utf-8') as f: FAELLE = json.load(f)
 
@@ -40,3 +41,23 @@ def test_alle_module_nutzen_die_pruefung():
     ordner = os.path.join(os.path.dirname(__file__), '..')
     for f in os.listdir(ordner):
         if f.endswith('.py') and f != 'eingabe.py': assert 'ET.parse(' not in open(os.path.join(ordner, f), encoding='utf-8').read(), f
+
+# ── Fälle aus dem Review zu e89639c: Unsicherheiten melden, nicht abbrechen ──
+UNSICHER = [('Basiswährung des Kontos ist aus der Datei nicht erkennbar', 'levelOfDetail="BaseCurrency"', 'levelOfDetail="Currency"'),
+            ('ohne Feld „Level of Detail“', ' levelOfDetail="SUMMARY"', '')]
+@pytest.mark.parametrize('text, alt, neu', UNSICHER)
+def test_unsicherheit_wird_gemeldet(tmp_path, text, alt, neu):
+    pfade = [str(p) for p in basis(tmp_path)]
+    soll = berechne(2025, pfade); assert not any(text in h for h in soll[3])
+    for p in pfade:
+        s = open(p, encoding='utf-8').read(); open(p, 'w', encoding='utf-8').write(s.replace(alt, neu))
+    inp, e, fehler, hinweise = berechne(2025, pfade)
+    assert any(text in h for h in hinweise) and not any(text in f for f in fehler)
+    assert (e.kap_z19, e.kap_z41) == (soll[1].kap_z19, soll[1].kap_z41)   # gerechnet wird trotzdem
+    cli = subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__), '..', 'neuberechnung.py'), '2025', *pfade], capture_output=True, text=True, encoding='utf-8', env={**os.environ, 'PYTHONIOENCODING': 'utf-8'})
+    assert re.search(r'^Hinweis: .*' + re.escape(text), cli.stdout, re.M) and 'Zeile 19' in cli.stdout
+def test_basiswaehrung_bekannt_ohne_hinweis(tmp_path):
+    for i, (konto, innen) in enumerate([('<AccountInformation currency="EUR"/>', ''), ('', zeile('EUR', 1, lv='BaseCurrency'))]):
+        h = []; lies(xml(tmp_path, innen, konto=konto, name=f'{i}.xml'), h); assert h == []
+def test_andere_module_melden_auf_der_konsole(tmp_path, capsys):
+    p = xml(tmp_path, konto=''); lies(p); lies(p); assert capsys.readouterr().err.count('Hinweis:') == 1

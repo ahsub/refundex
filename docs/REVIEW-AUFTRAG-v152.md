@@ -64,3 +64,21 @@ Erneut geprüft: Die sechs Varianten der echten Jahresdateien ergeben in der App
 node --test tests/test_kap.mjs tests/test_fifodoc.mjs tests/test_einlesen.mjs   # 98 bestanden
 cd engine && pytest tests/                                                      # 184 bestanden, 30 übersprungen
 ```
+
+---
+
+# Antwort auf den Prüfbericht zu e89639c (jetzt v154)
+
+| Befund | Ergebnis | Umsetzung |
+|---|---|---|
+| Engine meldet nicht erkennbare Basiswährung nicht | bestätigt | `lies(pfad, hinweise)` gibt den Hinweis an den Aufrufer weiter. `berechne()` liefert ihn in `hinweise`, die Kommandozeile gibt ihn aus. Die Rechnung läuft weiter. Module, die `lies()` ohne Liste aufrufen, melden auf stderr. |
+| Eigener Fund: fehlendes Feld „Level of Detail“ | ergänzt | Die App warnte bereits, die Engine nicht. Jetzt gleicher Hinweis. |
+
+Alle Meldungen der App wurden mit der Engine verglichen. Fehlende Abschnitte (Trades, Cash Transactions, Corporate Actions, Statement of Funds, Open Positions), Trades ohne „Execution“ und Trades ohne Datum meldet die Engine als Fehler.
+
+An der App ist nur die Versionsnummer geändert.
+
+```bash
+node --test tests/test_kap.mjs tests/test_fifodoc.mjs tests/test_einlesen.mjs   # 98 bestanden
+cd engine && pytest tests/                                                      # 188 bestanden, 30 übersprungen
+```

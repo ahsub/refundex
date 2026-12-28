@@ -36,7 +36,7 @@ def stufe(lines, name):
 def berechne(jahr, pfade, personen=1, vortrag=None):
     jahr = str(jahr); fehler = []; hinweise = []; trades = {}; lines = []; konten = set(); jahre = set(); roots = []
     for p in pfade:
-        root = lies(p)   # EingabeFehler: Datei nicht unterstützt, kein Teilergebnis
+        root = lies(p, hinweise)   # EingabeFehler: Datei nicht unterstützt, kein Teilergebnis
         roots.append(root); st = root.findall('.//FlexStatement')
         if not st: fehler.append(f'{p}: keine Flex-Query-XML'); continue
         for s in st:
