@@ -42,3 +42,21 @@ Zusätzlich lokal verglichen: 19.000 zufällig erzeugte Depots (gleiche Uhrzeite
 cd engine && pytest tests/                # 165 bestanden, 30 übersprungen
 cd .. && node --test tests/test_kap.mjs   # 55 bestanden
 ```
+
+---
+
+# Antwort auf den Prüfbericht zu fd8c021 (jetzt v147)
+
+| Punkt | Ergebnis | Umsetzung |
+|---|---|---|
+| Dublettenprüfung ohne `conid` | bestätigt | Der Ersatzschlüssel ist gestrichen. `transactionID` ist Pflicht: Fehlt sie bei einem Trade, melden Engine und App das immer. Dieselbe Nummer bei verschiedenen Trades wird ebenfalls gemeldet. Zusammengefasst wird nur bei gleicher Nummer und gleichem Inhalt. |
+| Schwelle von 5 EUR | bestätigt | Trades gegen Statement of Funds jetzt auf 0,05 EUR, für jedes geladene Jahr, neu auch in der App. |
+| Bestandsabgleich nur für gehandelte Kontrakte | bestätigt | Auch Optionen, die der Broker am Jahresende meldet und zu denen kein Trade vorliegt, werden geprüft. |
+| zusätzlich gefunden | behoben | (1) War der Kaufpreis eines Altbestands unbekannt und wurde nachgekauft, nahm die Rechnung ohne Meldung den neuen Preis. (2) Reihenfolge jetzt auch bei gleichgerichteten Trades ohne Uhrzeit geprüft. (3) Zugang ohne Zahlung gilt als Kauf mit unbekanntem Preis. |
+
+**Schadenstest (lokal):** Einwandfreie Depots mit je zwei Jahresdateien wurden auf 15 Arten beschädigt: Trade gelöscht oder verdoppelt, Nummer geleert, kopiert oder doppelt, `conid`, Betrag, Menge, Richtung, Kurs, Uhrzeit oder Jahr verändert, Bestände oder Vorjahrestrades gelöscht. 43.915 beschädigte Dateipaare, kein falsches Ergebnis ohne Meldung, weder in der Engine noch in der App.
+
+```bash
+cd engine && pytest tests/                # 173 bestanden, 30 übersprungen
+cd .. && node --test tests/test_kap.mjs   # 63 bestanden
+```

@@ -897,9 +897,14 @@ export function rechneOptionen(trades, jahr, start = null) {
   const e = { praemien: 0, glattstellung: 0, gewinn: 0, verlust: 0, einzeln: [], fehler: [] };
   let begonnen = false;
   const beginn = () => {
-    if (start) for (const k of new Set([...Object.keys(pos), ...Object.keys(start)])) pos[k] = start[k] || 0;
-    for (const k of Object.keys(lots))
-      if (Math.abs(lots[k].reduce((s, l) => s + l.m, 0) - Math.max(0, pos[k] || 0)) > EPS) lots[k] = [];
+    // Kaufpreise der Vorjahre gelten nur, wenn sie den Bestand laut Broker genau erklären.
+    // Sonst bleibt der Altbestand mit unbekanntem Preis vorn in der Reihe (Meldung beim Verkauf).
+    for (const k of new Set([...Object.keys(pos), ...Object.keys(start || {}), ...Object.keys(lots)])) {
+      const ist = pos[k] || 0, soll = start ? start[k] || 0 : ist, lang = Math.max(0, soll);
+      if (Math.abs(ist - soll) > EPS || Math.abs((lots[k] || []).reduce((s, l) => s + l.m, 0) - lang) > EPS)
+        lots[k] = lang > EPS ? [{ m: lang, c: NaN }] : [];
+      pos[k] = soll;
+    }
   };
   for (const t of trades) {
     const j = t.datum.slice(0, 4); if (j > jahr) break;
@@ -911,7 +916,7 @@ export function rechneOptionen(trades, jahr, start = null) {
     if (q > 0) {
       const zu = Math.min(q, Math.max(0, -davor)), auf = q - zu;
       if (ziel) e.glattstellung += eur * zu / q;
-      if (auf > EPS) lots[k].push({ m: auf, c: -eur * auf / q });
+      if (auf > EPS) lots[k].push({ m: auf, c: Math.abs(eur) >= .005 ? -eur * auf / q : NaN });   // Zugang ohne Zahlung: Kaufpreis unbekannt
       continue;
     }
     const n = -q, zu = Math.min(n, Math.max(0, davor)), auf = n - zu;
@@ -923,7 +928,7 @@ export function rechneOptionen(trades, jahr, start = null) {
       kosten += c; rest -= nimm; l.c -= c; l.m -= nimm; if (l.m < EPS) lots[k].shift();
     }
     if (!ziel) continue;
-    if (rest > EPS) { e.fehler.push(`${name[k]}: gekaufte Option, Kaufpreis fehlt. Bitte die Datei mit dem Kauf laden.`); continue; }
+    if (rest > EPS || Number.isNaN(kosten)) { e.fehler.push(`${name[k]}: gekaufte Option, Kaufpreis fehlt. Bitte die Datei mit dem Kauf laden.`); continue; }
     if (Math.abs(eur) < .005 && !notiz.includes('Ep')) { e.fehler.push(`${name[k]}: gekaufte Option ausgeübt oder ohne Erlös ausgebucht. Bitte einzeln prüfen.`); continue; }
     const g = eur * zu / n - kosten; if (g >= 0) e.gewinn += g; else e.verlust += g;
     e.einzeln.push({ name: name[k], datum: t.datum, menge: zu, erloes: eur * zu / n, kosten, ergebnis: g, art: Math.abs(eur) < .005 ? 'Verfall' : 'Verkauf' });
@@ -934,28 +939,34 @@ export function rechneOptionen(trades, jahr, start = null) {
 const uhrzeit = d => String(d || '').replace(/\D/g, '').slice(8, 14);
 const tidZahl = t => /^\d+$/.test(t.tid || '') ? BigInt(t.tid) : 0n;
 // Eine Reihenfolge für Browser und Engine (ordnung() in engine/optionen.py): Tag, Uhrzeit,
-// transactionID als Zahl, danach Reihenfolge der Datei. tradeID dient nur der Dublettenprüfung.
+// transactionID als Zahl, danach Reihenfolge der Datei.
 const vergleiche = (a, b) => {
   const x = a.datum + '|' + uhrzeit(a.zeit), y = b.datum + '|' + uhrzeit(b.zeit), i = tidZahl(a), k = tidZahl(b);
   return x < y ? -1 : x > y ? 1 : i < k ? -1 : i > k ? 1 : 0;
 };
 function alleTrades(dateien, feld) {
+  // Dubletten (überlappende Dateien) nur bei gleicher transactionID und gleichem Inhalt
   const alle = new Map();
-  for (const d of dateien) {
-    const n = {};   // ohne Nummer: gleiche Trades in einer Datei bleiben getrennt
-    for (const t of d[feld] || []) {
-      let s = t.id; if (!s) { s = JSON.stringify(t); n[s] = (n[s] || 0) + 1; s += '#' + n[s]; }
-      if (!alle.has(s)) alle.set(s, t);
-    }
-  }
+  for (const d of dateien) for (const t of d[feld] || []) alle.set(t.tid ? JSON.stringify(t) : Symbol(), t);
   return [...alle.values()].sort(vergleiche);
 }
 
-/** Kauf und Verkauf desselben Kontrakts, deren Reihenfolge die Datei nicht hergibt. */
+/** Trades ohne transactionID oder mit mehrfach vergebener Nummer sind nicht sicher zuzuordnen. */
+function pruefeNummern(trades) {
+  const n = new Map(), aus = new Set();
+  for (const t of trades) {
+    if (!t.tid) aus.add('Trades ohne transactionID. Bitte das Feld „Transaction ID“ in der Flex Query aktivieren.');
+    else if (n.has(t.tid)) aus.add(`transactionID ${t.tid} steht bei verschiedenen Trades.`);
+    n.set(t.tid, t);
+  }
+  return [...aus];
+}
+
+/** Trades desselben Kontrakts am selben Tag, deren Reihenfolge die Datei nicht hergibt. */
 export function unklareReihenfolge(trades, jahr) {
   const gruppen = {}, aus = {}, zahl = t => /^\d+$/.test(t.tid || '');
-  for (const t of trades) if (t.datum.startsWith(String(jahr)) && Math.abs(t.q) > 1e-6) (gruppen[t.k + '|' + t.datum] ||= []).push(t);
-  for (const g of Object.values(gruppen)) for (const a of g) if (a.q > 0) for (const b of g) if (b.q < 0) {
+  for (const t of trades) if (t.datum.slice(0, 4) <= String(jahr) && Math.abs(t.q) > 1e-6) (gruppen[t.k + '|' + t.datum] ||= []).push(t);
+  for (const g of Object.values(gruppen)) for (const [i, a] of g.entries()) for (const b of g.slice(i + 1)) {
     const za = uhrzeit(a.zeit), zb = uhrzeit(b.zeit);
     if (!za !== !zb || (za === zb && (!zahl(a) || !zahl(b) || tidZahl(a) === tidZahl(b)))) aus[a.k] = a.name;
   }
@@ -979,11 +990,12 @@ export function pruefeAktienbestand(dateien, jahr) {
   }
   const aktuell = dateien.filter(d => d.von.startsWith(jahr) && d.aktienOffen);
   for (const d of aktuell) for (const p of d.aktienOffen) ende[p.k] = p.q;
-  return [...verkauft].flatMap(k => !aktuell.length
+  const nummern = verkauft.size ? pruefeNummern(alleTrades(dateien, 'aktien')) : [];
+  return [...nummern, ...[...verkauft].flatMap(k => !aktuell.length
     ? [`${name[k]}: Aktienverkauf, Endbestand nicht belegbar. In der Datei für ${jahr} fehlt der Abschnitt OpenPositions.`]
     : Math.abs(pos[k] - (ende[k] || 0)) > 1e-4
       ? [`${name[k]}: Der Aktienverkauf ist falsch oder gar nicht im Ergebnis enthalten. Käufe fehlen oder es gab eine Kapitalmaßnahme (Bestand laut Dateien ${pos[k]}, laut Broker ${ende[k] || 0}). Bitte alle Jahresdateien seit Depoteröffnung laden.`]
-      : []);
+      : [])];
 }
 
 /**
@@ -1004,7 +1016,6 @@ export function pruefeOptionsbestand(dateien, jahr) {
   const unklar = new Set(dateien.filter(d => d.von.startsWith(jahr)).flatMap(d => (d.vor || [])
     .filter(k => !pos[k] && !imJahr.some(t => t.k === k && t.datum <= (d.vorAb || '')))));
   const anfang = Object.keys(pos).filter(k => Math.abs(pos[k]) > 1e-6);
-  if (!imJahr.length && !anfang.length) return [];
   for (const t of imJahr) {
     name[t.k] = name[t.k] || t.name;
     pos[t.k] = (pos[t.k] || 0) + t.q;
@@ -1012,11 +1023,21 @@ export function pruefeOptionsbestand(dateien, jahr) {
   }
   if (aktuell.length) {
     const ende = {}; for (const d of aktuell) for (const p of d.offen) ende[p.k] = p.q;
-    for (const k of new Set([...imJahr.map(t => t.k), ...anfang]))
-      if (!unklar.has(k) && Math.abs((pos[k] || 0) - (ende[k] || 0)) > 1e-6) meldung.add(`${name[k]}: Bestand am Jahresende errechnet ${pos[k]}, laut Broker ${ende[k] || 0}.`);
-  } else meldung.add(`Optionsbestand nicht belegbar: In der Datei für ${jahr} fehlt der Abschnitt OpenPositions.`);
+    // auch Optionen, die der Broker am Jahresende meldet, zu denen aber kein Trade in den Dateien steht
+    const gemeldet = aktuell.flatMap(d => d.offen.filter(p => p.opt)); for (const p of gemeldet) name[p.k] ||= p.name;
+    for (const k of new Set([...imJahr.map(t => t.k), ...anfang, ...gemeldet.map(p => p.k)]))
+      if (!unklar.has(k) && Math.abs((pos[k] || 0) - (ende[k] || 0)) > 1e-6) meldung.add(`${name[k]}: Bestand am Jahresende errechnet ${pos[k] || 0}, laut Broker ${ende[k] || 0}.`);
+  } else if (imJahr.length || anfang.length) meldung.add(`Optionsbestand nicht belegbar: In der Datei für ${jahr} fehlt der Abschnitt OpenPositions.`);
   for (const f of optionenAusDateien(dateien, jahr).fehler) meldung.add(f);
-  for (const n of unklareReihenfolge(trades, jahr)) meldung.add(`${n}: Kauf und Verkauf zur selben Zeit, Reihenfolge nicht feststellbar. Bitte einzeln prüfen.`);
+  for (const m of pruefeNummern(trades)) meldung.add(m);
+  // Zahlungen laut Kontoauszug (Statement of Funds) müssen auf den Cent zu den Trades passen
+  // Vorjahre zählen mit, weil sie die Kaufpreise liefern
+  for (const d of dateien) {
+    const y = d.von.slice(0, 4); if (y > jahr || d.konto === undefined || d.konto === null) continue;
+    const ist = trades.filter(t => t.cat === 'OPT' && t.datum.startsWith(y)).reduce((s, t) => s + t.eur, 0);
+    if (Math.abs(d.konto - ist) > .05) meldung.add(`Optionen ${y}: Zahlungen laut Trades ${ist.toFixed(2)} EUR, laut Kontoauszug ${d.konto.toFixed(2)} EUR. Trades fehlen oder sind doppelt.`);
+  }
+  for (const n of unklareReihenfolge(trades, jahr)) meldung.add(`${n}: mehrere Trades am selben Tag, Reihenfolge nicht feststellbar. Bitte einzeln prüfen.`);
   return [...meldung];
 }
 
@@ -1207,15 +1228,17 @@ export function parseActivityXML(xmlText) {
   const conids = Object.fromEntries([...alleT, ...posEls].map(e => [e.getAttribute('symbol'), k(e)]));
   const vorEls = [...doc.querySelectorAll('PriorPeriodPosition')], vorAb = vorEls.map(e => e.getAttribute('date')).sort()[0];
   const roh = e => ({
-    // tradeID allein ist kein sicherer Schlüssel: nur gleich, wenn der ganze Trade gleich ist
-    id: e.getAttribute('transactionID') || (e.getAttribute('tradeID') ? ['tradeID', 'tradeDate', 'dateTime', 'symbol', 'quantity', 'netCash'].map(a => e.getAttribute(a)).join('|') : ''), tid: e.getAttribute('transactionID') || '', k: k(e), name: e.getAttribute('symbol'),
+    tid: e.getAttribute('transactionID') || '', cat: e.getAttribute('assetCategory'), k: k(e), name: e.getAttribute('symbol'),
     q: Math.abs(z(e, 'quantity')) * ((e.getAttribute('buySell') || '').startsWith('BUY') ? 1 : -1),
     eur: z(e, 'netCash') * z(e, 'fxRateToBase'), notiz: e.getAttribute('notes') || '',
     datum: (e.getAttribute('tradeDate') || '').replace(/-/g, ''), zeit: e.getAttribute('dateTime') || '' });
   const bestand = f => doc.querySelector('OpenPositions') ? posEls.filter(e => f(e) && e.getAttribute('levelOfDetail') !== 'LOT')
-    .map(e => ({ k: k(e), name: e.getAttribute('symbol'), q: z(e, 'position') })) : null;
+    .map(e => ({ k: k(e), name: e.getAttribute('symbol'), q: z(e, 'position'), opt: ['OPT', 'FOP'].includes(e.getAttribute('assetCategory')) })) : null;
   const istAktie = e => e.getAttribute('assetCategory') === 'STK';
+  const zeilen = [...doc.querySelectorAll('StmtFunds > StatementOfFundsLine')], stufen = new Set(zeilen.map(e => e.getAttribute('levelOfDetail')));
   const optBestand = {
+    konto: !zeilen.length ? null : zeilen.filter(e => (!stufen.has('BaseCurrency') || e.getAttribute('levelOfDetail') === 'BaseCurrency') && e.getAttribute('currency') === 'EUR' &&
+      (e.getAttribute('date') || '').startsWith(fromDate.slice(0, 4)) && e.getAttribute('assetCategory') === 'OPT' && ['BUY', 'SELL'].includes(e.getAttribute('activityCode'))).reduce((s, e) => s + z(e, 'amount'), 0),
     von: fromDate.replace(/-/g, ''),
     trades: alleT.map(roh), offen: bestand(istT),
     aktien: [...doc.querySelectorAll('Trades > Trade')].filter(e => istAktie(e) && ['EXECUTION', ''].includes(e.getAttribute('levelOfDetail') || '')).map(roh),

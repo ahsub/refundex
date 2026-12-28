@@ -20,7 +20,7 @@ from verlusttoepfe import KapitaleinkunfteInput, berechne_verlusttoepfe, lade_ve
 
 PFLICHT = {'Trade': ['tradeDate','buySell','quantity','netCash','fxRateToBase','assetCategory','symbol','currency','transactionID'],
            'StatementOfFundsLine': ['date','activityCode','amount','currency','fxRateToBase','assetCategory','issuerCountryCode','tradeQuantity','securityID']}
-NICHT_LEER = {'Trade': ['tradeDate','buySell','quantity','netCash','fxRateToBase','assetCategory','symbol','currency'],
+NICHT_LEER = {'Trade': ['tradeDate','buySell','quantity','netCash','fxRateToBase','assetCategory','symbol','currency','transactionID'],
               'StatementOfFundsLine': ['date','activityCode','amount','currency']}
 VERARBEITET = {'BUY','SELL','DIV','PIL','FRTAX','CINT','DINT','FOREX','ASSIGN','CORP'}  # ASSIGN: aktien_fifo, CORP: kapmassnm
 NEUTRAL = {'DEP','WITH','STAX','ADJ','OFEE'}   # Ein-/Auszahlung, Gebühren (§ 20 Abs. 9), Umrechnung
@@ -56,8 +56,10 @@ def berechne(jahr, pfade, personen=1, vortrag=None):
                 if n and f not in fehlt: fehler.append(f'{p}: {tag}, Feld {f} fehlt in {n} Datensätzen')
         for t in root.findall('.//Trade'):
             if t.get('levelOfDetail','EXECUTION') in ('EXECUTION',''):
-                # tradeID allein ist kein sicherer Schlüssel: nur gleich, wenn der ganze Trade gleich ist
-                trades[t.get('transactionID') or (tuple(t.get(f) for f in ('tradeID','tradeDate','dateTime','symbol','quantity','netCash')) if t.get('tradeID') else id(t))] = t
+                # transactionID ist Pflicht (NICHT_LEER). Ohne sie wird nichts zusammengefasst.
+                n = t.get('transactionID') or id(t)
+                if n in trades and trades[n].attrib != t.attrib: fehler.append(f'transactionID {n} steht bei verschiedenen Trades'); n = id(t)
+                trades[n] = t
         if root.find('.//CorporateActions') is None: fehler.append(f'{p}: Abschnitt CorporateActions fehlt')
         lines += root.findall('.//StatementOfFundsLine')
     # Überlappende Exporte würden Dividenden, Zinsen und Währungen doppelt zählen
@@ -114,7 +116,9 @@ def berechne(jahr, pfade, personen=1, vortrag=None):
         ende = defaultdict(float)
         for r in aktuell:
             for p in r.iter('OpenPosition'):
-                if p.get('levelOfDetail','SUMMARY') != 'LOT': ende[key(p)] = num(p,'position')
+                if p.get('levelOfDetail','SUMMARY') == 'LOT': continue
+                ende[key(p)] = num(p,'position')
+                if p.get('assetCategory') in ('OPT','FOP'): anfang.add(key(p)); name.setdefault(key(p), p.get('symbol'))   # auch ohne Trade in der Datei
         for s in sorted(gehandelt | anfang):
             if abs(pos[s] - ende[s]) > 1e-6: fehler.append(f'{name[s]}: Bestand am Jahresende errechnet {pos[s]:g}, laut Broker {ende[s]:g}. Anfangsbestand oder Trades unvollständig')
     elif gehandelt or anfang:
@@ -122,12 +126,16 @@ def berechne(jahr, pfade, personen=1, vortrag=None):
     tlist = [dict(zeit=t.get('dateTime',''), tid=t.get('transactionID',''), k=key(t), name=t.get('symbol'), datum=tag(t.get('tradeDate')), q=menge(t),
                                 eur=num(t,'netCash') * num(t,'fxRateToBase'), notiz=t.get('notes','')) for t in geordnet]
     opt = rechne_optionen(tlist, jahr, start_pos)
-    for n in unklare_reihenfolge(tlist, jahr): fehler.append(f'{n}: Kauf und Verkauf zur selben Zeit, Reihenfolge nicht feststellbar. Einzelprüfung nötig')
+    for n in unklare_reihenfolge(tlist, jahr): fehler.append(f'{n}: mehrere Trades am selben Tag, Reihenfolge nicht feststellbar. Einzelprüfung nötig')
     ein, aus = opt['praemien'], opt['glattstellung']; fehler += opt['fehler']
     for x in opt['einzeln']: hinweise.append(f'Gekaufte Option {x["name"]}, {x["art"]} {x["datum"]}: Erlös {x["erloes"]:.2f}, Kaufpreis {x["kosten"]:.2f}, Ergebnis {x["ergebnis"]:.2f} EUR')
-    bar = sum(num(t,'netCash') * num(t,'fxRateToBase') for t in geordnet if t.get('tradeDate','').startswith(jahr))
-    sof = sum(num(l,'amount') for l in basis if l.get('assetCategory') == 'OPT' and l.get('activityCode') in ('BUY','SELL'))
-    if abs(sof - bar) > 5: fehler.append(f'Optionen: Trades netto {bar:.2f}, Statement of Funds {sof:.2f} EUR')
+    # Zahlungen je geladenem Jahr: Trades gegen Statement of Funds, stimmt bei vollständigen
+    # Dateien auf den Cent. Vorjahre zählen mit, weil sie die Kaufpreise liefern.
+    alle = [l for l in stufe(lines, 'BaseCurrency') if l.get('currency') == 'EUR' and l.get('assetCategory') == 'OPT' and l.get('activityCode') in ('BUY','SELL')]
+    for y in sorted(y for y in jahre if y <= jahr):
+        bar = sum(num(t,'netCash') * num(t,'fxRateToBase') for t in geordnet if t.get('tradeDate','').startswith(y) and t.get('assetCategory') == 'OPT')
+        sof = sum(num(l,'amount') for l in alle if l.get('date','').startswith(y))
+        if abs(sof - bar) > .05: fehler.append(f'Optionen {y}: Trades netto {bar:.2f}, Statement of Funds {sof:.2f} EUR')
 
     codes = defaultdict(float); div = defaultdict(lambda: [0.0,0.0,'','']); zins = syep = soll = 0.0
     for l in basis:

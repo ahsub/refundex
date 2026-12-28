@@ -12,7 +12,7 @@ def datei(tmp,j,t,l,bis='1231',c=(),rest=''):
 
 def basis(tmp, bis='1231', extra=()):
     a=datei(tmp,2024,[tr(1,'20240105','SELL',-1,100)],[
-        li('20240110','BUY',-1000,'STK','A','I1',10), li('20240120','BUY',-2000,'STK','A','I1',10),
+        li('20240105','SELL',90,'OPT'), li('20240110','BUY',-1000,'STK','A','I1',10), li('20240120','BUY',-2000,'STK','A','I1',10),
         li('20240210','SELL',1500,'STK','A','I1',-10)],rest='<OpenPositions><OpenPosition assetCategory="OPT" symbol="X P100" position="-1"/></OpenPositions>')
     b=datei(tmp,2025,[tr(2,'20250105','SELL',-1,1000),tr(3,'20250205','BUY',1,-400)],[
         li('20250105','SELL',900,'OPT'), li('20250105','SELL',900,'OPT',lv='Currency'),

@@ -26,14 +26,14 @@ def ordnung(datum, zeit, tid):
 
 
 def unklare_reihenfolge(trades, jahr):
-    """Kauf und Verkauf desselben Kontrakts, deren Reihenfolge die Datei nicht hergibt.
-    Davon hängt ab, ob eine gekaufte Option oder ein Stillhaltergeschäft vorliegt."""
+    """Trades desselben Kontrakts am selben Tag, deren Reihenfolge die Datei nicht hergibt.
+    Davon hängt ab, welcher Betrag zu einer gekauften Option und welcher zum Stillhalter gehört."""
     gruppen = defaultdict(list); aus = {}
     for t in trades:
-        if t['datum'][:4] == str(jahr) and abs(t['q']) > EPS: gruppen[t['k'], t['datum']].append(t)
+        if t['datum'][:4] <= str(jahr) and abs(t['q']) > EPS: gruppen[t['k'], t['datum']].append(t)
     for (k, _), g in gruppen.items():
-        for a in (t for t in g if t['q'] > 0):
-            for b in (t for t in g if t['q'] < 0):
+        for i, a in enumerate(g):
+            for b in g[i+1:]:
                 za, zb = uhrzeit(a.get('zeit')), uhrzeit(b.get('zeit')); ia, ib = a.get('tid') or '', b.get('tid') or ''
                 if bool(za) != bool(zb) or (za == zb and (not ia.isdigit() or not ib.isdigit() or int(ia) == int(ib))): aus[k] = a['name']
     return list(aus.values())
@@ -50,10 +50,13 @@ def rechne(trades, jahr, start=None):
     begonnen = False
 
     def jahresbeginn():
-        if start is not None:
-            for k in set(pos) | set(start): pos[k] = start.get(k, 0.0)
-        for k in list(lots):   # Kaufpreise nur verwenden, wenn sie genau den Bestand erklären
-            if abs(sum(m for m, _ in lots[k]) - max(0.0, pos[k])) > EPS: lots[k].clear()
+        # Kaufpreise der Vorjahre gelten nur, wenn sie den Bestand laut Broker genau erklären.
+        # Sonst bleibt der Altbestand mit unbekanntem Preis vorn in der Reihe (Meldung beim Verkauf).
+        for k in set(pos) | set(start or {}) | set(lots):
+            soll = pos[k] if start is None else start.get(k, 0.0); lang = max(0.0, soll)
+            if abs(pos[k] - soll) > EPS or abs(sum(m for m, _ in lots[k]) - lang) > EPS:
+                lots[k] = deque([(lang, float('nan'))] if lang > EPS else [])
+            pos[k] = soll
 
     for t in trades:
         if t['datum'][:4] > jahr: break
@@ -65,7 +68,7 @@ def rechne(trades, jahr, start=None):
         if q > 0:
             zu = min(q, max(0.0, -davor)); auf = q - zu
             if ziel: e['glattstellung'] += eur * zu / q
-            if auf > EPS: lots[k].append((auf, -eur * auf / q))
+            if auf > EPS: lots[k].append((auf, -eur * auf / q if abs(eur) >= .005 else float('nan')))   # Zugang ohne Zahlung: Kaufpreis unbekannt
             continue
         n = -q; zu = min(n, max(0.0, davor)); auf = n - zu
         if ziel: e['praemien'] += eur * auf / n
@@ -75,7 +78,7 @@ def rechne(trades, jahr, start=None):
             m, c = lots[k].popleft(); nimm = min(m, rest); kosten += c * nimm / m; rest -= nimm
             if m - nimm > EPS: lots[k].appendleft((m - nimm, c * (m - nimm) / m))
         if not ziel: continue
-        if rest > EPS: e['fehler'].append(f"{name[k]}: gekaufte Option, Kaufpreis fehlt. Datei mit dem Kauf laden"); continue
+        if rest > EPS or kosten != kosten: e['fehler'].append(f"{name[k]}: gekaufte Option, Kaufpreis fehlt. Datei mit dem Kauf laden"); continue
         if abs(eur) < .005 and 'Ep' not in notiz:
             e['fehler'].append(f"{name[k]}: gekaufte Option ausgeübt oder ohne Erlös ausgebucht, Einzelprüfung nötig"); continue
         g = eur * zu / n - kosten

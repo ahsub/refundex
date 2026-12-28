@@ -74,7 +74,8 @@ test('Zeile 22: Aufteilung aus der Transaktionsliste', () => {
   assert.equal(fallbackFromTransactionList(['ohne Liste']), null);
   const z = kapZeilen(kap({ optGain: 5000, optLoss: -3000, sonstVerlust: 1000 }), 2025); assert.deepEqual([z.z19, z.z22], [1000, 4000]);
 });
-const t = (datum, q, eur, k = 'X', name = k) => ({ datum, q, eur, k, name });
+let nr = 1;
+const t = (datum, q, eur, k = 'X', name = k) => ({ datum, q, eur, k, name, tid: String(nr++) });
 const dt = (von, trades, offen, vor = [], vorAb = '20250102') => ({ von, trades, offen: offen && Object.entries(offen).map(([k, q]) => ({ k, name: k, q })), vor, vorAb });
 test('Optionsbestand: Stillhalter ohne Meldung', () => {
   assert.deepEqual(bestand([dt('20250101', [t('20250105', -1, 500), t('20250205', 1, -100)], {})], 2025), []);
