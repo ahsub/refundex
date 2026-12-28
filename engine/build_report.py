@@ -107,8 +107,9 @@ _inp, _vt, FEHLER, HINWEISE = berechne(STEUERJAHR, XMLS, PERSONEN)
 kap19   = _vt.kap_z19;  kap20 = _vt.kap_z20
 kap22   = _vt.kap_z22;  kap23 = _vt.kap_z23
 kap41   = _vt.kap_z41;  SPARER = 1000.0
-kap19_pos = _inp.topf1_brutto_positiv   # enthält Kapitalmaßnahmen bereits
-kap19_neg = _inp.topf1_brutto_negativ
+kap19_pos = _inp.topf1_brutto_positiv + _inp.termin_gewinne   # enthält Kapitalmaßnahmen bereits
+kap19_neg = _inp.topf1_brutto_negativ + _inp.termin_verluste
+if _inp.termin_gewinne or _inp.termin_verluste: HINWEISE.append('Abschnitt Optionen zeigt Zahlungsströme; gekaufte Optionen sind in Zeile 19 und 22 nach FIFO angesetzt')
 tax_anr   = kap41                       # je Ausschüttung, inkl. Erstattungen des Folgejahres
 
 # ── 7. Positionen ─────────────────────────────────────────────────────────────

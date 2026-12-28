@@ -887,21 +887,93 @@ export function berechneAnrechenbareQst(buchungen, jahr) {
 
 // ── OPTIONSBESTAND PRÜFEN ────────────────────────────────────────────────────
 /**
- * Die App rechnet Optionen als Stillhaltergeschäfte (Verkauf = Prämie). Für gekaufte
- * Optionen wäre das falsch. Diese Prüfung meldet sie und alle Fälle, in denen der
- * Anfangsbestand nicht belegt ist. Gleiche Regeln wie engine/neuberechnung.py.
+ * Optionen eines Steuerjahres. Verkaufte Optionen: Prämie bei Zufluss, Glattstellung bei
+ * Zahlung (§ 20 Abs. 1 Nr. 11 EStG). Gekaufte: Erlös abzüglich Kaufpreis nach FIFO im Jahr
+ * des Verkaufs, Verfall = Verlust des Kaufpreises (§ 20 Abs. 2 Satz 1 Nr. 3 EStG).
+ * Ausübung wird gemeldet. Gleiche Regeln wie engine/optionen.py (tests/optionen_faelle.json).
+ */
+export function rechneOptionen(trades, jahr, start = null) {
+  jahr = String(jahr); const EPS = 1e-6, pos = {}, lots = {}, name = {};
+  const e = { praemien: 0, glattstellung: 0, gewinn: 0, verlust: 0, einzeln: [], fehler: [] };
+  let begonnen = false;
+  const beginn = () => {
+    if (start) for (const k of new Set([...Object.keys(pos), ...Object.keys(start)])) pos[k] = start[k] || 0;
+    for (const k of Object.keys(lots))
+      if (Math.abs(lots[k].reduce((s, l) => s + l.m, 0) - Math.max(0, pos[k] || 0)) > EPS) lots[k] = [];
+  };
+  for (const t of trades) {
+    const j = t.datum.slice(0, 4); if (j > jahr) break;
+    const ziel = j === jahr; if (ziel && !begonnen) { beginn(); begonnen = true; }
+    const { k, q, eur } = t, notiz = (t.notiz || '').split(/[;,]/);
+    name[k] = name[k] || t.name; lots[k] = lots[k] || [];
+    const davor = pos[k] || 0; pos[k] = davor + q;
+    if (Math.abs(q) < EPS) continue;
+    if (q > 0) {
+      const zu = Math.min(q, Math.max(0, -davor)), auf = q - zu;
+      if (ziel) e.glattstellung += eur * zu / q;
+      if (auf > EPS) lots[k].push({ m: auf, c: -eur * auf / q });
+      continue;
+    }
+    const n = -q, zu = Math.min(n, Math.max(0, davor)), auf = n - zu;
+    if (ziel) e.praemien += eur * auf / n;
+    if (zu < EPS) continue;
+    let rest = zu, kosten = 0;
+    while (rest > EPS && lots[k].length) {
+      const l = lots[k][0], nimm = Math.min(l.m, rest), c = l.c * nimm / l.m;
+      kosten += c; rest -= nimm; l.c -= c; l.m -= nimm; if (l.m < EPS) lots[k].shift();
+    }
+    if (!ziel) continue;
+    if (rest > EPS) { e.fehler.push(`${name[k]}: gekaufte Option, Kaufpreis fehlt. Bitte die Datei mit dem Kauf laden.`); continue; }
+    if (Math.abs(eur) < .005 && !notiz.includes('Ep')) { e.fehler.push(`${name[k]}: gekaufte Option ausgeübt oder ohne Erlös ausgebucht. Bitte einzeln prüfen.`); continue; }
+    const g = eur * zu / n - kosten; if (g >= 0) e.gewinn += g; else e.verlust += g;
+    e.einzeln.push({ name: name[k], datum: t.datum, menge: zu, erloes: eur * zu / n, kosten, ergebnis: g, art: Math.abs(eur) < .005 ? 'Verfall' : 'Verkauf' });
+  }
+  return e;
+}
+
+function alleTrades(dateien, feld) {
+  const alle = new Map();
+  for (const d of dateien) for (const t of d[feld] || []) alle.set(t.id || JSON.stringify(t), t);
+  return [...alle.values()].sort((a, b) => (a.datum + (a.zeit || '')).localeCompare(b.datum + (b.zeit || '')) || String(a.id || '').localeCompare(String(b.id || '')));
+}
+
+/** Optionsergebnis über alle geladenen Dateien, Anfangsbestand laut Vorjahresdatei. */
+export function optionenAusDateien(dateien, jahr) {
+  const vorjahr = dateien.filter(d => d.von.startsWith(String(+jahr - 1)) && d.offen);
+  const start = vorjahr.length ? Object.fromEntries(vorjahr.flatMap(d => d.offen.map(p => [p.k, p.q]))) : null;
+  return rechneOptionen(alleTrades(dateien, 'trades'), jahr, start);
+}
+
+/** Verkaufte Aktien: Summe aller Trades muss dem Endbestand laut Broker entsprechen. */
+export function pruefeAktienbestand(dateien, jahr) {
+  jahr = String(jahr); const pos = {}, name = {}, verkauft = new Set(), ende = {};
+  for (const t of alleTrades(dateien, 'aktien')) {
+    if (t.datum.slice(0, 4) > jahr) break;
+    pos[t.k] = (pos[t.k] || 0) + t.q; name[t.k] = name[t.k] || t.name;
+    if (t.datum.startsWith(jahr) && t.q < 0) verkauft.add(t.k);
+  }
+  const aktuell = dateien.filter(d => d.von.startsWith(jahr) && d.aktienOffen);
+  for (const d of aktuell) for (const p of d.aktienOffen) ende[p.k] = p.q;
+  return [...verkauft].flatMap(k => !aktuell.length
+    ? [`${name[k]}: Aktienverkauf, Endbestand nicht belegbar. In der Datei für ${jahr} fehlt der Abschnitt OpenPositions.`]
+    : Math.abs(pos[k] - (ende[k] || 0)) > 1e-4
+      ? [`${name[k]}: Der Aktienverkauf ist falsch oder gar nicht im Ergebnis enthalten. Käufe fehlen oder es gab eine Kapitalmaßnahme (Bestand laut Dateien ${pos[k]}, laut Broker ${ende[k] || 0}). Bitte alle Jahresdateien seit Depoteröffnung laden.`]
+      : []);
+}
+
+/**
+ * Meldet alle Fälle, in denen der Optionsbestand am Jahresanfang nicht belegt ist oder
+ * das Ergebnis gekaufter Optionen nicht berechnet werden kann. Gleiche Regeln wie engine/neuberechnung.py.
  * datei: { von, trades:[{k,name,q,bar,datum}], offen:[{k,name,q}]|null, vor:[k], vorAb }
  * Kern: Anfangsbestand + Trades = Endbestand. Ohne Endbestand gibt es immer eine Meldung.
  */
 export function pruefeOptionsbestand(dateien, jahr) {
-  jahr = String(jahr); const vj = String(+jahr - 1), pos = {}, name = {}, meldung = new Set(), lang = new Set();
-  const alle = new Map();
-  for (const d of dateien) for (const t of d.trades) alle.set(t.id || JSON.stringify(t), t);
-  const trades = [...alle.values()].sort((a, b) => (a.datum + (a.zeit || '')).localeCompare(b.datum + (b.zeit || '')));
+  jahr = String(jahr); const vj = String(+jahr - 1), pos = {}, name = {}, meldung = new Set();
+  const trades = alleTrades(dateien, 'trades');
   const imJahr = trades.filter(t => t.datum.startsWith(jahr));
   const vorjahr = dateien.filter(d => d.von.startsWith(vj) && d.offen), aktuell = dateien.filter(d => d.von.startsWith(jahr) && d.offen);
   const belegt = vorjahr.length > 0;
-  for (const d of vorjahr) for (const p of d.offen) { pos[p.k] = p.q; name[p.k] = p.name; if (p.q > 1e-6) lang.add(p.name); }
+  for (const d of vorjahr) for (const p of d.offen) { pos[p.k] = p.q; name[p.k] = p.name; }
   if (!belegt) for (const t of trades) if (t.datum < jahr) { pos[t.k] = (pos[t.k] || 0) + t.q; name[t.k] = t.name; }
   // Altbestand laut PriorPeriodPosition, den der Anfangsbestand nicht kennt
   const unklar = new Set(dateien.filter(d => d.von.startsWith(jahr)).flatMap(d => (d.vor || [])
@@ -910,16 +982,15 @@ export function pruefeOptionsbestand(dateien, jahr) {
   if (!imJahr.length && !anfang.length) return [];
   for (const t of imJahr) {
     name[t.k] = name[t.k] || t.name;
-    const davor = pos[t.k] || 0; pos[t.k] = davor + t.q;
+    pos[t.k] = (pos[t.k] || 0) + t.q;
     if (unklar.has(t.k)) meldung.add(`${t.name}: Bestand aus dem Vorjahr. Kauf oder Verkauf ist unklar. Bitte die Datei für ${vj} laden oder prüfen.`);
-    else if (Math.abs(t.bar) > .005 && (davor > 1e-6 || pos[t.k] > 1e-6)) lang.add(name[t.k]);
   }
   if (aktuell.length) {
     const ende = {}; for (const d of aktuell) for (const p of d.offen) ende[p.k] = p.q;
     for (const k of new Set([...imJahr.map(t => t.k), ...anfang]))
       if (!unklar.has(k) && Math.abs((pos[k] || 0) - (ende[k] || 0)) > 1e-6) meldung.add(`${name[k]}: Bestand am Jahresende errechnet ${pos[k]}, laut Broker ${ende[k] || 0}.`);
   } else meldung.add(`Optionsbestand nicht belegbar: In der Datei für ${jahr} fehlt der Abschnitt OpenPositions.`);
-  if (lang.size) meldung.add(`Gekaufte Optionen: ${[...lang].join(', ')}. Sie werden hier fälschlich als Stillhaltergeschäfte gerechnet und müssen einzeln geprüft werden.`);
+  for (const f of optionenAusDateien(dateien, jahr).fehler) meldung.add(f);
   return [...meldung];
 }
 
@@ -1109,14 +1180,19 @@ export function parseActivityXML(xmlText) {
   const alleT = [...doc.querySelectorAll('Trades > Trade')].filter(e => istT(e) && ['EXECUTION', ''].includes(e.getAttribute('levelOfDetail') || ''));
   const conids = Object.fromEntries([...alleT, ...posEls].map(e => [e.getAttribute('symbol'), k(e)]));
   const vorEls = [...doc.querySelectorAll('PriorPeriodPosition')], vorAb = vorEls.map(e => e.getAttribute('date')).sort()[0];
+  const roh = e => ({
+    id: e.getAttribute('transactionID') || e.getAttribute('tradeID') || '', k: k(e), name: e.getAttribute('symbol'),
+    q: Math.abs(z(e, 'quantity')) * ((e.getAttribute('buySell') || '').startsWith('BUY') ? 1 : -1),
+    eur: z(e, 'netCash') * z(e, 'fxRateToBase'), notiz: e.getAttribute('notes') || '',
+    datum: (e.getAttribute('tradeDate') || '').replace(/-/g, ''), zeit: e.getAttribute('dateTime') || '' });
+  const bestand = f => doc.querySelector('OpenPositions') ? posEls.filter(e => f(e) && e.getAttribute('levelOfDetail') !== 'LOT')
+    .map(e => ({ k: k(e), name: e.getAttribute('symbol'), q: z(e, 'position') })) : null;
+  const istAktie = e => e.getAttribute('assetCategory') === 'STK';
   const optBestand = {
     von: fromDate.replace(/-/g, ''),
-    trades: alleT.map(e => ({
-      id: e.getAttribute('transactionID') || e.getAttribute('tradeID') || '', k: k(e), name: e.getAttribute('symbol'),
-      q: Math.abs(z(e, 'quantity')) * ((e.getAttribute('buySell') || '').startsWith('BUY') ? 1 : -1), bar: z(e, 'netCash'),
-      datum: (e.getAttribute('tradeDate') || '').replace(/-/g, ''), zeit: e.getAttribute('dateTime') || '' })),
-    offen: doc.querySelector('OpenPositions') ? posEls.filter(e => istT(e) && e.getAttribute('levelOfDetail') !== 'LOT')
-      .map(e => ({ k: k(e), name: e.getAttribute('symbol'), q: z(e, 'position') })) : null,
+    trades: alleT.map(roh), offen: bestand(istT),
+    aktien: [...doc.querySelectorAll('Trades > Trade')].filter(e => istAktie(e) && ['EXECUTION', ''].includes(e.getAttribute('levelOfDetail') || '')).map(roh),
+    aktienOffen: bestand(istAktie),
     vorAb: (vorAb || '').replace(/-/g, ''),
     vor: vorEls.filter(e => e.getAttribute('date') === vorAb).map(e => e.getAttribute('conid') || conids[e.getAttribute('symbol')] || e.getAttribute('symbol')),
   };

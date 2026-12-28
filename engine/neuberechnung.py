@@ -5,7 +5,7 @@ Aufruf: python neuberechnung.py 2025 2023.xml 2024.xml 2025.xml
         --personen 2        Gemeinschaftskonto (Pauschbetrag 2.000 EUR, Anteil je Person)
         --vortrag datei.json festgestellte Verlustvorträge (Format: verlusttoepfe.py)
 Optionen: Cash-Basis aus Trades (SELL = Einnahme, BUY = Ausgabe), Gegenprobe
-gegen Statement of Funds. Gekaufte Optionen werden nicht gerechnet, sondern gemeldet.
+gegen Statement of Funds. Gekaufte Optionen: FIFO, siehe optionen.py.
 Verlustvorträge ändern die Formularzeilen nicht, nur die interne Verrechnung.
 Bei FEHLER sind die Zahlen nicht verwendbar.
 """
@@ -15,6 +15,7 @@ from quellensteuer import lies_buchungen, anrechenbar
 from fifo_fx import fx_fifo_from_lines
 from kapmassnm import compute_kapmassnm
 from aktien_fifo import compute_aktien_fifo
+from optionen import rechne as rechne_optionen
 from verlusttoepfe import KapitaleinkunfteInput, berechne_verlusttoepfe, lade_verlustvortrag
 
 PFLICHT = {'Trade': ['tradeDate','buySell','quantity','netCash','fxRateToBase','assetCategory','symbol','currency','transactionID'],
@@ -71,7 +72,7 @@ def berechne(jahr, pfade, personen=1, vortrag=None):
 
     # Optionen aus Trades. Startposition mit Vorzeichen: Bestand am Vorjahresende
     # (OpenPositions der Vorjahresdatei), sonst aus den Trades der Vorjahre.
-    ein = aus = 0.0; pos = defaultdict(float); lang = set(); vj = str(int(jahr)-1)
+    pos = defaultdict(float); vj = str(int(jahr)-1)
     TERMIN = ('OPT','FOP','WAR','FUT','CFD')
     vorjahr = [r for r in roots if any(s.get('fromDate','')[:4] == vj for s in r.iter('FlexStatement'))]
     schluss = [p for r in vorjahr for p in r.iter('OpenPosition')]
@@ -85,6 +86,7 @@ def berechne(jahr, pfade, personen=1, vortrag=None):
     geordnet = sorted((t for t in trades.values() if t.get('assetCategory') in TERMIN),
                       key=lambda t: (t.get('tradeDate',''), t.get('dateTime',''), t.get('transactionID','')))
     menge = lambda t: abs(num(t,'quantity')) * (1 if t.get('buySell','').startswith('BUY') else -1)
+    start_pos = dict(pos) if belegt else None
     if not belegt:
         for t in geordnet:
             if t.get('tradeDate','')[:4] < jahr: pos[key(t)] += menge(t)
@@ -98,15 +100,11 @@ def berechne(jahr, pfade, personen=1, vortrag=None):
     neu = {key(t) for t in geordnet if jahr <= tag(t.get('tradeDate')) <= start}   # am selben Tag eröffnet
     unklar = {key(p) for p in vor if tag(p.get('date')) == start and abs(pos[key(p)]) < 1e-6} - neu
     anfang = {k for k, q in pos.items() if abs(q) > 1e-6}
-    lang |= {name[s] for s, q in pos.items() if q > 1e-6 and belegt}
     for t in geordnet:
         if not t.get('tradeDate','').startswith(jahr): continue
-        s = t.get('symbol'); k = key(t); q = menge(t); davor = pos[k]; pos[k] += q; bar = num(t,'netCash'); eur = bar * num(t,'fxRateToBase')
+        s = t.get('symbol'); k = key(t); q = menge(t); pos[k] += q
         if t.get('assetCategory') in ('FUT','CFD'): fehler.append(f'{s}: Futures/CFD nicht unterstützt')
         if k in unklar: fehler.append(f'{s}: Bestand aus dem Vorjahr, Kauf oder Verkauf unklar. Datei {vj} mit Abschnitt OpenPositions laden')
-        elif abs(bar) > .005 and (pos[k] > 1e-6 or davor > 1e-6): lang.add(s)
-        if q < 0: ein += eur
-        else: aus += eur
     # Gegenprobe: errechneter Bestand am Jahresende = OpenPositions des Steuerjahres
     # Pflicht: Anfangsbestand + Trades = Endbestand. Ein falscher Anfangsbestand fällt so immer auf.
     aktuell = [r for r in imjahr if r.find('.//OpenPositions') is not None]
@@ -120,9 +118,13 @@ def berechne(jahr, pfade, personen=1, vortrag=None):
             if abs(pos[s] - ende[s]) > 1e-6: fehler.append(f'{name[s]}: Bestand am Jahresende errechnet {pos[s]:g}, laut Broker {ende[s]:g}. Anfangsbestand oder Trades unvollständig')
     elif gehandelt or anfang:
         fehler.append(f'Optionsbestand nicht belegbar: Abschnitt OpenPositions fehlt in der Datei für {jahr}')
-    if lang: fehler.append(f'Gekaufte Optionen, Einzelprüfung nötig: {", ".join(sorted(lang))}')
+    opt = rechne_optionen([dict(k=key(t), name=t.get('symbol'), datum=tag(t.get('tradeDate')), q=menge(t),
+                                eur=num(t,'netCash') * num(t,'fxRateToBase'), notiz=t.get('notes','')) for t in geordnet], jahr, start_pos)
+    ein, aus = opt['praemien'], opt['glattstellung']; fehler += opt['fehler']
+    for x in opt['einzeln']: hinweise.append(f'Gekaufte Option {x["name"]}, {x["art"]} {x["datum"]}: Erlös {x["erloes"]:.2f}, Kaufpreis {x["kosten"]:.2f}, Ergebnis {x["ergebnis"]:.2f} EUR')
+    bar = sum(num(t,'netCash') * num(t,'fxRateToBase') for t in geordnet if t.get('tradeDate','').startswith(jahr))
     sof = sum(num(l,'amount') for l in basis if l.get('assetCategory') == 'OPT' and l.get('activityCode') in ('BUY','SELL'))
-    if abs(sof - (ein+aus)) > 5: fehler.append(f'Optionen: Trades netto {ein+aus:.2f}, Statement of Funds {sof:.2f} EUR')
+    if abs(sof - bar) > 5: fehler.append(f'Optionen: Trades netto {bar:.2f}, Statement of Funds {sof:.2f} EUR')
 
     codes = defaultdict(float); div = defaultdict(lambda: [0.0,0.0,'','']); zins = syep = soll = 0.0
     for l in basis:
@@ -152,11 +154,19 @@ def berechne(jahr, pfade, personen=1, vortrag=None):
 
     fx = fx_fifo_from_lines(fxl, jahr).values()
     km = compute_kapmassnm(pfade, jahr); akt = compute_aktien_fifo(pfade, jahr); fehler += akt.warnungen
+    # Verkaufte Aktien: alle Käufe müssen in den Dateien stehen (Summe der Trades = Endbestand)
+    stk = [t for t in trades.values() if t.get('assetCategory') == 'STK' and t.get('tradeDate','')[:4] <= jahr]
+    stk_ende = {key(p): num(p,'position') for r in aktuell for p in r.iter('OpenPosition') if p.get('assetCategory') == 'STK' and p.get('levelOfDetail','SUMMARY') != 'LOT'}
+    for k in sorted({key(t) for t in stk if t.get('tradeDate','').startswith(jahr) and menge(t) < 0}):
+        ist = sum(menge(t) for t in stk if key(t) == k)
+        if not aktuell: fehler.append(f'{name[k]}: Aktienverkauf, Endbestand nicht belegbar (Abschnitt OpenPositions fehlt)')
+        elif abs(ist - stk_ende.get(k, 0)) > 1e-4: fehler.append(f'{name[k]}: Aktienverkauf, Käufe unvollständig oder Kapitalmaßnahme. Bestand laut Dateien {ist:g}, laut Broker {stk_ende.get(k, 0):g}')
     bekannt = {e.symbol for e in km.ergebnisse}
     for l in basis:
         if l.get('activityCode') == 'CORP' and abs(num(l,'amount')) > .005 and l.get('symbol') not in bekannt:
             fehler.append(f'Kapitalmaßnahme {l.get("symbol")} mit {num(l,"amount"):.2f} EUR nicht ausgewertet')
     inp = KapitaleinkunfteInput(steuerjahr=int(jahr), stillhalter_praemien=ein, stillhalter_glatt=aus,
+        termin_gewinne=opt['gewinn'], termin_verluste=opt['verlust'],
         dividenden=sum(d[0] for d in div.values()), zinsen=zins, syep=syep, sollzinsen=soll,
         fx_gewinne=sum(r.gewinn_guthaben for r in fx), fx_verluste=sum(r.verlust_guthaben for r in fx),
         km_sachausch=km.gesamt_sachausch, km_gl=km.gesamt_gewinn+km.gesamt_verlust,

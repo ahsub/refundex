@@ -6,7 +6,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refundex — KAP-Assistent v144</title>
+<title>Refundex — KAP-Assistent v145</title>
 <style>
   :root {
     --bg:#0f1117; --bg2:#181c27; --bg3:#1e2333; --border:#2a3050;
@@ -21716,8 +21716,13 @@ const qstDateien = [], optDateien = [];
 function sammleQst(result) {
   if (result?.qstBuchungen) qstDateien.push(result.qstBuchungen);
   if (result?.optBestand) optDateien.push(result.optBestand);
-  for (const [jahr, yr] of Object.entries(flexYearlyResults))
-    yr.optMeldungen = optDateien.length ? window.koFlex.pruefeOptionsbestand(optDateien, jahr) : [];
+  if (optDateien.length) for (const [jahr, yr] of Object.entries(flexYearlyResults)) {
+    yr.optMeldungen = [...window.koFlex.pruefeOptionsbestand(optDateien, jahr), ...window.koFlex.pruefeAktienbestand(optDateien, jahr)];
+    // Dateiübergreifend: Der Kauf einer Option kann in einem Vorjahr liegen
+    const o = window.koFlex.optionenAusDateien(optDateien, jahr);
+    yr.optGainEur = round2(o.praemien + o.gewinn); yr.optLossEur = round2(o.glattstellung + o.verlust);
+    yr.optGekauft = o.einzeln.length ? { gewinn: o.gewinn, verlust: o.verlust, namen: [...new Set(o.einzeln.map(x => x.name))] } : null;
+  }
   const buchungen = window.koFlex?.vereinigeQstBuchungen?.(qstDateien) || [];
   for (const jahr of Object.keys(flexYearlyResults)) {
     const yr = flexYearlyResults[jahr];
@@ -23066,6 +23071,7 @@ function renderKAPForm(kap, year, isJoint, spouse, kontoName, kontoNr, divSrc, f
     ...(kap.z24 !== null ? [{ z:'24', text:`darin: Verluste aus Termingeschäften${jointNote}`, val:kap.z24, cls: kap.z24 > 0 ? 'neg' : 'neutral' }] : []),
     { type:'note', text:'Verluste in den Zeilen 22 bis 24 ohne Minuszeichen eintragen. Ein negativer Saldo gehört mit Minuszeichen in Zeile 19. Zinsen und Wertpapierleihe stehen in Zeile 19, weil sie von IBKR Irland kommen. Der PWC-Report führt sie in Zeile 18; die Summe ist gleich.' },
     ...(kap.z23 > 0 || parseInt(year) > 2027 ? [{ type:'note', text:'Die Beschränkung der Aktienverluste auf Aktiengewinne ist laut BVerfG vom 17.11.2026 (2 BvL 3/21) verfassungswidrig, gilt aber bis zu einer Neuregelung weiter, längstens für Erträge bis 31.12.2027.' }] : []),
+    ...(!pdfData && flexYearlyResults[String(year)]?.optGekauft ? [(g => ({ type:'note', text: `Darin gekaufte Optionen (${escHtmlKap(g.namen.join(', '))}), Erlös abzüglich Kaufpreis: Gewinn ${fmt(g.gewinn * (isJoint ? .5 : 1))}, Verlust ${fmt(Math.abs(g.verlust) * (isJoint ? .5 : 1))}${jointNote}.` }))(flexYearlyResults[String(year)].optGekauft)] : []),
     { type:'header', text:'Sparer-Pauschbetrag und Quellensteuer' },
     { z:'17', text:'Pauschbetrag, der auf nicht erklärte Erträge bei anderen Banken entfällt' + jointNote, val:kap.z17, cls:'neutral' },
     { z:'41', text:`Anrechenbare, noch nicht angerechnete ausländische Steuern${jointNote}`, val:kap.z41, cls: kap.z41 > 0 ? 'pos' : 'neutral', approx: divSrc==='~' },

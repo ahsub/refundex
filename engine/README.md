@@ -24,12 +24,14 @@ Python-basierte Steuerberechnungs-Engine für deutsche IBKR/CapTrader-Depot-Ausw
 Zeile 19 ist der Saldo aller Erträge, die Zeilen 20, 22 und 23 sind darin enthalten. Zinsen und Wertpapierleihe
 ausländischer Broker gehören ebenfalls in Zeile 19. Verlustvorträge ändern die Formularzeilen nicht.
 
+**Gekaufte Optionen:** Erlös abzüglich Kaufpreis nach FIFO im Jahr des Verkaufs, Verfall als Verlust, siehe `optionen.py`.
+
 **Zeile 41:** Grenze je Ausschüttung, siehe `quellensteuer.py`. Für Erstattungen die Datei des Folgejahres mitladen.
 
 ## Eingangsprüfung
 
 `neuberechnung.py` meldet FEHLER bei fehlenden Feldern, unvollständigem Jahr, unbekannten Buchungsarten,
-gekauften Optionen, nicht belegten Optionsbeständen (Abschnitt `OpenPositions` nötig), überlappenden Dateien, ungeklärter Quellensteuer und wenn Trades und Statement of Funds nicht zusammenpassen. Dann sind die Zahlen nicht verwendbar.
+ausgeübten gekauften Optionen, fehlendem Kaufpreis, Aktienverkäufen ohne vollständige Käufe, nicht belegten Optionsbeständen (Abschnitt `OpenPositions` nötig), überlappenden Dateien, ungeklärter Quellensteuer und wenn Trades und Statement of Funds nicht zusammenpassen. Dann sind die Zahlen nicht verwendbar.
 
 ## Quickstart
 

@@ -77,7 +77,7 @@ def offen(q): return f'<OpenPositions><OpenPosition assetCategory="OPT" symbol="
 def zwei(tmp,q,bs,m,cash):
     return [datei(tmp,2024,[],[li('20240110','DIV',1,'STK','A','I1')],rest=offen(q)), datei(tmp,2025,[tr(5,'20250105',bs,m,cash)],[li('20250105',bs,cash*.9,'OPT')],rest='<OpenPositions></OpenPositions>')]
 def test_long_option_aus_vorjahr(tmp_path):
-    assert any('Gekaufte Optionen' in x for x in berechne(2025,zwei(tmp_path,1,'SELL',-1,500))[2])
+    assert any('Kaufpreis fehlt' in x for x in berechne(2025,zwei(tmp_path,1,'SELL',-1,500))[2])
 def test_short_option_aus_vorjahr_ist_kein_kauf(tmp_path):
     assert berechne(2025,zwei(tmp_path,-1,'BUY',1,-500))[2]==[]
 def test_bestand_ohne_vorjahresdatei_unklar(tmp_path):
@@ -127,3 +127,19 @@ def test_altbestand_verschwindet_ohne_trade(tmp_path):
 def test_am_ersten_tag_eroeffnet_ist_kein_altbestand(tmp_path):
     p=[datei(tmp_path,2024,[],[li('20240110','DIV',1,'STK','A','I1')],rest=LEER), datei(tmp_path,2025,[tr(5,'20250102','SELL',-1,500)],[li('20250102','SELL',450,'OPT')],rest=PPP+offen(-1))]
     assert berechne(2025,p)[2]==[]
+
+# ── v145: gekaufte Optionen und Aktienverkäufe ────────────────────────────────
+def test_gekaufte_option_im_rechenlauf(tmp_path):
+    a=datei(tmp_path,2024,[],[li('20240110','DIV',1,'STK','A','I1')],rest=LEER)
+    b=datei(tmp_path,2025,[tr(5,'20250105','BUY',1,-1000),tr(6,'20250106','SELL',-1,1100)],[li('20250105','BUY',-900,'OPT'),li('20250106','SELL',990,'OPT')],rest=LEER)
+    inp,e,f,h=berechne(2025,[a,b]); assert f==[] and e.kap_z19==pytest.approx(90) and e.kap_z22==0 and any('Gekaufte Option' in x for x in h)
+def aktie(tmp,kauf,endbestand):
+    t=[tr(8,'20240105','BUY',10,-1000,'STK','A')] if kauf else []
+    return berechne(2025,[datei(tmp,2024,t,[li('20240105','BUY',-900,'STK','A','I1',10)] if kauf else [li('20240110','DIV',1,'STK','A','I1')],rest=LEER),
+        datei(tmp,2025,[tr(9,'20250105','SELL',-10,1500,'STK','A')],[li('20250105','SELL',1350,'STK','A','I1',-10)],rest=f'<OpenPositions><OpenPosition assetCategory="STK" symbol="A" position="{endbestand}"/></OpenPositions>')])
+def test_aktienverkauf_vollstaendig(tmp_path):
+    inp,e,f,_=aktie(tmp_path,True,0); assert f==[] and e.kap_z20==pytest.approx(450)
+def test_aktienverkauf_ohne_kauf_wird_gemeldet(tmp_path):
+    assert any('Käufe unvollständig' in x for x in aktie(tmp_path,False,0)[2])
+def test_aktienverkauf_kaeufe_teilweise(tmp_path):      # 10 bekannt, 10 verkauft, Broker meldet noch 10
+    assert any('Käufe unvollständig' in x for x in aktie(tmp_path,True,10)[2])

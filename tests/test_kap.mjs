@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { berechneAnrechenbareQst as qst, vereinigeQstBuchungen, pruefeOptionsbestand as bestand, QST_HOECHSTSATZ, QST_OHNE_DBA, parseFlexFile } from '../modules/ko-flex.js';
+import { berechneAnrechenbareQst as qst, vereinigeQstBuchungen, pruefeOptionsbestand as bestand, rechneOptionen, pruefeAktienbestand, QST_HOECHSTSATZ, QST_OHNE_DBA, parseFlexFile } from '../modules/ko-flex.js';
 
 const html = readFileSync(new URL('../kap.html', import.meta.url), 'utf8');
 const fn = name => html.match(new RegExp(`^function ${name}\\([\\s\\S]*?^}`, 'm'))[0];
@@ -73,7 +73,7 @@ test('Zeile 22: Aufteilung aus der Transaktionsliste', () => {
   assert.equal(fallbackFromTransactionList(['ohne Liste']), null);
   const z = kapZeilen(kap({ optGain: 5000, optLoss: -3000, sonstVerlust: 1000 }), 2025); assert.deepEqual([z.z19, z.z22], [1000, 4000]);
 });
-const t = (datum, q, bar, k = 'X', name = k) => ({ datum, q, bar, k, name });
+const t = (datum, q, eur, k = 'X', name = k) => ({ datum, q, eur, k, name });
 const dt = (von, trades, offen, vor = [], vorAb = '20250102') => ({ von, trades, offen: offen && Object.entries(offen).map(([k, q]) => ({ k, name: k, q })), vor, vorAb });
 test('Optionsbestand: Stillhalter ohne Meldung', () => {
   assert.deepEqual(bestand([dt('20250101', [t('20250105', -1, 500), t('20250205', 1, -100)], {})], 2025), []);
@@ -82,8 +82,8 @@ test('Optionsbestand: Stillhalter ohne Meldung', () => {
 });
 test('Optionsbestand: gekaufte und unbelegte Positionen werden gemeldet', () => {
   const m = (d, re) => assert.ok(bestand(d, 2025).some(x => re.test(x)), JSON.stringify(bestand(d, 2025)));
-  m([dt('20250101', [t('20250105', 1, -100), t('20250205', -1, 500)], {})], /Gekaufte/);
-  m([dt('20240101', [], { X: 1 }), dt('20250101', [t('20250105', -1, 500)], {})], /Gekaufte/);
+  assert.deepEqual(bestand([dt('20250101', [t('20250105', 1, -100), t('20250205', -1, 500)], {})], 2025), []);
+  m([dt('20240101', [], { X: 1 }), dt('20250101', [t('20250105', -1, 500)], {})], /Kaufpreis fehlt/);
   m([dt('20240101', [], null), dt('20250101', [t('20250105', -1, 500)], {}, ['X'])], /Vorjahr/);
   m([dt('20240101', [], null), dt('20250101', [t('20250105', -1, 500)], {})], /Jahresende/);
   m([dt('20250101', [t('20250105', -1, 500)], null)], /nicht belegbar/);
@@ -96,4 +96,18 @@ test('Optionsbestand: falscher Anfangsbestand fällt immer auf', () => {
   assert.ok(m.some(x => /unklar/.test(x)) && m.some(x => /nicht belegbar/.test(x)));
   assert.equal(bestand([dt('20240101', [], {}), dt('20250101', v, null)], 2025).length, 1);
   assert.deepEqual(bestand([dt('20240101', [], {}), dt('20250101', [t('20250102', -1, 500)], { X: -1 }, ['X'])], 2025), []);
+});
+for (const f of JSON.parse(readFileSync(new URL('./optionen_faelle.json', import.meta.url), 'utf8')))
+  test('Optionen: ' + f.name, () => {
+    const r = rechneOptionen(f.trades, 2025, f.start), K = ['praemien', 'glattstellung', 'gewinn', 'verlust'];
+    for (const k of K) assert.ok(Math.abs(r[k] - f[k]) < 1e-9, `${k}: ${r[k]} statt ${f[k]}`);
+    assert.equal(r.fehler.length, f.fehler);
+  });
+test('Aktienverkauf: fehlende Käufe werden gemeldet', () => {
+  const d = (kauf, ende) => [{ von: '20240101', aktien: kauf ? [t('20240105', 10, -900, 'A')] : [], aktienOffen: [] },
+    { von: '20250101', aktien: [t('20250105', -10, 1350, 'A')], aktienOffen: ende === null ? null : [{ k: 'A', q: ende }] }];
+  assert.deepEqual(pruefeAktienbestand(d(true, 0), 2025), []);
+  assert.equal(pruefeAktienbestand(d(false, 0), 2025).length, 1);
+  assert.equal(pruefeAktienbestand(d(true, 10), 2025).length, 1);
+  assert.equal(pruefeAktienbestand(d(true, null), 2025).length, 1);
 });
