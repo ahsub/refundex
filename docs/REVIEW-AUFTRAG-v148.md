@@ -18,7 +18,7 @@ Die Werte der Anlage KAP ändern sich nicht.
 ## Tests
 ```bash
 cd engine && pytest tests/                                       # 173 bestanden, 30 übersprungen
-cd .. && node --test tests/test_kap.mjs tests/test_fifodoc.mjs   # 72 bestanden
+cd .. && node --test tests/test_kap.mjs tests/test_fifodoc.mjs   # 71 bestanden
 ```
 
 ## Bekannte Grenzen
@@ -41,5 +41,5 @@ Als Fehler nur melden, was mit Daten aus einem echten IBKR-Export ohne Warnung z
 
 ```bash
 cd engine && pytest tests/                                       # 173 bestanden, 30 übersprungen
-cd .. && node --test tests/test_kap.mjs tests/test_fifodoc.mjs   # 77 bestanden
+cd .. && node --test tests/test_kap.mjs tests/test_fifodoc.mjs   # 76 bestanden
 ```
