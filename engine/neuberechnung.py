@@ -58,6 +58,11 @@ def berechne(jahr, pfade, personen=1, vortrag=None):
                 trades[t.get('transactionID') or t.get('tradeID') or id(t)] = t
         if root.find('.//CorporateActions') is None: fehler.append(f'{p}: Abschnitt CorporateActions fehlt')
         lines += root.findall('.//StatementOfFundsLine')
+    # Überlappende Exporte würden Dividenden, Zinsen und Währungen doppelt zählen
+    zeit = sorted({(s.get('fromDate','').replace('-',''), s.get('toDate','').replace('-',''), i)
+                   for i, r in enumerate(roots) for s in r.iter('FlexStatement')})
+    for (a1, b1, _), (a2, b2, _) in zip(zeit, zeit[1:]):
+        if a2 <= b1: fehler.append(f'Zeiträume überlappen: {a1}–{b1} und {a2}–{b2}. Je Zeitraum nur eine Datei laden')
     if len(konten) > 1: fehler.append('Mehrere Konten in den Dateien')
     if jahr not in jahre: fehler.append(f'Keine Datei für {jahr}')
 
@@ -70,27 +75,44 @@ def berechne(jahr, pfade, personen=1, vortrag=None):
     TERMIN = ('OPT','FOP','WAR','FUT','CFD')
     vorjahr = [r for r in roots if any(s.get('fromDate','')[:4] == vj for s in r.iter('FlexStatement'))]
     schluss = [p for r in vorjahr for p in r.iter('OpenPosition')]
+    belegt = any(r.find('.//OpenPositions') is not None for r in vorjahr)   # leerer Abschnitt = kein Bestand
+    # Schlüssel ist die conid: Sie bleibt gleich, wenn IBKR einen Kontrakt umbenennt
+    conid = {e.get('symbol'): e.get('conid') for r in roots for tag in ('Trade','OpenPosition') for e in r.iter(tag) if e.get('conid')}
+    key = lambda e: e.get('conid') or conid.get(e.get('symbol')) or e.get('symbol'); name = {}
+    for e in schluss + list(trades.values()): name.setdefault(key(e), e.get('symbol'))
     for p in schluss:
-        if p.get('assetCategory') in TERMIN and p.get('levelOfDetail','SUMMARY') != 'LOT': pos[p.get('symbol')] = num(p,'position')
+        if p.get('assetCategory') in TERMIN and p.get('levelOfDetail','SUMMARY') != 'LOT': pos[key(p)] = num(p,'position')
     geordnet = sorted((t for t in trades.values() if t.get('assetCategory') in TERMIN),
                       key=lambda t: (t.get('tradeDate',''), t.get('dateTime',''), t.get('transactionID','')))
     menge = lambda t: abs(num(t,'quantity')) * (1 if t.get('buySell','').startswith('BUY') else -1)
-    if not schluss:
+    if not belegt:
         for t in geordnet:
-            if t.get('tradeDate','')[:4] < jahr: pos[t.get('symbol')] += menge(t)
+            if t.get('tradeDate','')[:4] < jahr: pos[key(t)] += menge(t)
     # PriorPeriodPosition nennt nur das Symbol, nicht die Richtung
     vor = [p for r in roots for p in r.iter('PriorPeriodPosition')]
     start = min((p.get('date') for p in vor), default='')
-    unklar = {p.get('symbol') for p in vor if p.get('date') == start} if not vorjahr else set()
-    lang |= {s for s, q in pos.items() if q > 1e-6 and schluss}
+    unklar = {key(p) for p in vor if p.get('date') == start} if not belegt else set()
+    lang |= {name[s] for s, q in pos.items() if q > 1e-6 and belegt}
     for t in geordnet:
         if not t.get('tradeDate','').startswith(jahr): continue
-        s = t.get('symbol'); q = menge(t); davor = pos[s]; pos[s] += q; bar = num(t,'netCash'); eur = bar * num(t,'fxRateToBase')
+        s = t.get('symbol'); k = key(t); q = menge(t); davor = pos[k]; pos[k] += q; bar = num(t,'netCash'); eur = bar * num(t,'fxRateToBase')
         if t.get('assetCategory') in ('FUT','CFD'): fehler.append(f'{s}: Futures/CFD nicht unterstützt')
-        if s in unklar: fehler.append(f'{s}: Bestand aus dem Vorjahr, Kauf oder Verkauf unklar. Datei {vj} mitladen')
-        elif abs(bar) > .005 and (pos[s] > 1e-6 or davor > 1e-6): lang.add(s)
+        if k in unklar: fehler.append(f'{s}: Bestand aus dem Vorjahr, Kauf oder Verkauf unklar. Datei {vj} mit Abschnitt OpenPositions laden')
+        elif abs(bar) > .005 and (pos[k] > 1e-6 or davor > 1e-6): lang.add(s)
         if q < 0: ein += eur
         else: aus += eur
+    # Gegenprobe: errechneter Bestand am Jahresende = OpenPositions des Steuerjahres
+    aktuell = [r for r in roots if any(s.get('fromDate','')[:4] == jahr for s in r.iter('FlexStatement')) and r.find('.//OpenPositions') is not None]
+    gehandelt = {key(t) for t in geordnet if t.get('tradeDate','').startswith(jahr)}
+    if aktuell:
+        ende = defaultdict(float)
+        for r in aktuell:
+            for p in r.iter('OpenPosition'):
+                if p.get('levelOfDetail','SUMMARY') != 'LOT': ende[key(p)] = num(p,'position')
+        for s in sorted(gehandelt):
+            if abs(pos[s] - ende[s]) > 1e-6: fehler.append(f'{name[s]}: Bestand am Jahresende errechnet {pos[s]:g}, laut Broker {ende[s]:g}. Anfangsbestand oder Trades unvollständig')
+    elif gehandelt and not belegt:
+        fehler.append('Optionsbestand nicht belegbar: Abschnitt OpenPositions fehlt für Vorjahr und Steuerjahr')
     if lang: fehler.append(f'Gekaufte Optionen, Einzelprüfung nötig: {", ".join(sorted(lang))}')
     sof = sum(num(l,'amount') for l in basis if l.get('assetCategory') == 'OPT' and l.get('activityCode') in ('BUY','SELL'))
     if abs(sof - (ein+aus)) > 5: fehler.append(f'Optionen: Trades netto {ein+aus:.2f}, Statement of Funds {sof:.2f} EUR')

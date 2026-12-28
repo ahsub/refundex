@@ -29,7 +29,7 @@ ausländischer Broker gehören ebenfalls in Zeile 19. Verlustvorträge ändern d
 ## Eingangsprüfung
 
 `neuberechnung.py` meldet FEHLER bei fehlenden Feldern, unvollständigem Jahr, unbekannten Buchungsarten,
-gekauften Optionen, unklaren Vorjahresbeständen, ungeklärter Quellensteuer und wenn Trades und Statement of Funds nicht zusammenpassen. Dann sind die Zahlen nicht verwendbar.
+gekauften Optionen, nicht belegten Optionsbeständen (Abschnitt `OpenPositions` nötig), überlappenden Dateien, ungeklärter Quellensteuer und wenn Trades und Statement of Funds nicht zusammenpassen. Dann sind die Zahlen nicht verwendbar.
 
 ## Quickstart
 

@@ -6,7 +6,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refundex — KAP-Assistent v142</title>
+<title>Refundex — KAP-Assistent v143</title>
 <style>
   :root {
     --bg:#0f1117; --bg2:#181c27; --bg3:#1e2333; --border:#2a3050;
@@ -21392,6 +21392,12 @@ function zaehleInhaber(lines) {
   return lines.filter(l => /^Line 19\s+Foreign capital income/.test(l)).length;
 }
 
+// Zeile 22 ab 2025 in Optionskosten und sonstige Verluste teilen. Die Summe bleibt Zeile 22.
+function teileZeile22(line22, fb) {
+  const optionen = fb && fb.losses < line22 - 5 ? round2(fb.losses) : line22;
+  return { optionen, sonst: round2(line22 - optionen) };
+}
+
 async function parsePWCpdf(arrayBuffer) {
   if (!window.pdfjsLib) throw new Error('PDF.js nicht geladen — bitte Seite neu laden.');
 
@@ -21463,9 +21469,8 @@ async function parsePWCpdf(arrayBuffer) {
     // Zeile 22 enthält alle Verluste ohne Aktien. Der Optionsanteil kommt aus der
     // Transaktionsliste, ein Rest wird als sonstiger Verlust geführt.
     const fb = fallbackFromTransactionList(lines);
-    line24 = line22;
-    if (fb && fb.losses < line22 - 5) { line24 = round2(fb.losses); sonstJe = round2(line22 - fb.losses); }
-    else if (!fb && line22 > 0) warnings.push('Zeile 22 ist als Optionskosten dargestellt, weil die Transaktionsliste fehlt. Andere Verluste sind nicht erkennbar; die Zeilensummen stimmen.');
+    ({ optionen: line24, sonst: sonstJe } = teileZeile22(line22, fb));
+    if (!fb && line22 > 0) warnings.push('Zeile 22 ist als Optionskosten dargestellt, weil die Transaktionsliste fehlt. Andere Verluste sind nicht erkennbar; die Zeilensummen stimmen.');
     line21 = round2(line19 - divJe - line20 + line23 + line22);
     if (fb && (Math.abs(fb.gains - line21) > 5 || Math.abs(fb.losses - line24) > 5))
       warnings.push(`Optionen: Summenblatt (${fmt(line21)} / ${fmt(line24)}) und Transaktionsliste (${fmt(fb.gains)} / ${fmt(fb.losses)}) weichen voneinander ab — bitte prüfen.`);
@@ -21707,14 +21712,17 @@ function splitLine(line) {
 // ============================================================
 // Quellensteuer-Buchungen aller geladenen Jahre sammeln: Erstattungen für 2025
 // stehen erst in der Datei für 2026.
-const qstAlle = new Map();
+const qstDateien = [], optDateien = [];
 function sammleQst(result) {
-  for (const b of result?.qstBuchungen || [])
-    qstAlle.set([b.datum, b.gebucht, b.symbol, b.steuer, b.text, b.eur.toFixed(4)].join('|'), b);
+  if (result?.qstBuchungen) qstDateien.push(result.qstBuchungen);
+  if (result?.optBestand) optDateien.push(result.optBestand);
+  for (const [jahr, yr] of Object.entries(flexYearlyResults))
+    yr.optMeldungen = optDateien.length ? window.koFlex.pruefeOptionsbestand(optDateien, jahr) : [];
+  const buchungen = window.koFlex?.vereinigeQstBuchungen?.(qstDateien) || [];
   for (const jahr of Object.keys(flexYearlyResults)) {
     const yr = flexYearlyResults[jahr];
     if (yr.z41_quellensteuer === undefined || !window.koFlex?.berechneAnrechenbareQst) continue;
-    const q = window.koFlex.berechneAnrechenbareQst([...qstAlle.values()], jahr);
+    const q = window.koFlex.berechneAnrechenbareQst(buchungen, jahr);
     yr.z41_quellensteuer = q.anrechenbar; if (yr.divWhtEur !== undefined) yr.divWhtEur = q.anrechenbar;
     yr.qstUnbekannt = q.unbekannt;
   }
@@ -22255,6 +22263,7 @@ function round2(n) { return Math.round(n * 100) / 100; }
 // Zeilen der Anlage KAP für Depots ohne deutschen Steuerabzug (Auslandsbroker).
 // Zeile 19 ist der Saldo einschließlich Zinsen, 20/22/23 sind darin enthalten. Die Zeilen 7 ff. gelten
 // nur für Erträge MIT deutschem Steuerabzug und bleiben hier leer.
+function escHtmlKap(t) { return String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 function kapZeilen(kap, year) {
   const alt = parseInt(year) <= 2024;   // bis 2024 eigene Zeilen 21 und 24
   const optG = Math.abs(kap.optGain), optL = Math.abs(kap.optLoss), sonst = kap.sonstVerlust || 0;
@@ -23047,6 +23056,7 @@ function renderKAPForm(kap, year, isJoint, spouse, kontoName, kontoNr, divSrc, f
   }
 
   const rows = [
+    ...(pdfData ? [] : flexYearlyResults[String(year)]?.optMeldungen || []).map(t => ({ type:'note', text:'<b style="color:var(--red,#ef4444)">Bitte prüfen, Werte nicht ungeprüft verwenden:</b> ' + escHtmlKap(t) })),
     { type:'header', text:'Erträge ohne deutschen Steuerabzug' },
     { z:'19', text:`Ausländische Kapitalerträge (Saldo, einschließlich Zinsen)${jointNote}`, val:kap.z19, cls: kap.z19 > 0 ? 'pos' : kap.z19 < 0 ? 'neg' : 'neutral', approx: divSrc==='~' },
     { z:'20', text:`darin: Gewinne aus Aktienveräußerungen${jointNote}`, val:kap.z20, cls: kap.z20 > 0 ? 'pos' : 'neutral' },
@@ -23101,6 +23111,7 @@ function renderChecklist(kap, isJoint, kontoName) {
   const items = [
     { ok: true,  text: pdfData ? 'PWC-Steuerbericht geladen und bestätigt' : 'Flex Query geladen' },
     { ok: true,  text: `Kontoart korrekt: ${isJoint?'Gemeinschaftskonto (50/50)':'Einzelkonto'}` },
+    ...(pdfData ? [] : flexYearlyResults[document.getElementById('tax-year').value]?.optMeldungen || []).map(t => ({ ok: false, warn: true, text: escHtmlKap(t) })),
     { ok: false, text: 'Offizielle CapTrader-Steuerbescheinigung herunterladen (Performance & Berichte → Steuerbescheinigung)' },
     { ok: false, text: 'Alle Beträge gegen Steuerbescheinigung abgleichen — bei Abweichung > 1% bitte Feedback senden' },
     { ok: false, text: 'Sparer-Pauschbetrag prüfen: Wie viel haben andere Banken schon verbraucht? (Zeile 17; CapTrader/IBKR nimmt keinen Freistellungsauftrag an)' },
@@ -23178,7 +23189,7 @@ function downloadDOCX() {
     kontoNr, year, isJoint, fsa,
     divEur:round2(divEur), whtEur:round2(whtEur), zinsEur:round2(zinsEur),
     optGain:round2(Math.max(0,optGain)), optLoss:round2(Math.min(0,optLoss)),
-    optSaldo, zeilen,
+    optSaldo, zeilen, meldungen: pdfData ? [] : flexYearlyResults[String(year)]?.optMeldungen || [],
     akGain:round2(Math.max(0,akGain)), akLoss:round2(Math.min(0,akLoss)),
     akSaldo, fxSaldo:round2(fxSaldo),
     divSource, fxSource,
@@ -23364,6 +23375,7 @@ async function buildDOCXinBrowser(data) {
           {size:16, italic:true, color:'7F7F7F'}),
         p(''),
 
+        ...(data.meldungen || []).map(t => p('Bitte prüfen, Werte nicht ungeprüft verwenden: ' + t, { bold: true, color: 'C00000' })),
         h('2. Zusammensetzung', HeadingLevel.HEADING_1),
         p('Dividenden: ' + fmtD(divEur) + '  |  Zinsen: ' + fmtD(zinsEur)),
         p('Optionen: Einnahmen ' + fmtD(optGain) + '  |  Kosten ' + fmtD(Math.abs(optLoss||0)) + '  |  Saldo ' + fmtS(optSaldo||0)),

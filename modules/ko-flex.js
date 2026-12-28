@@ -839,6 +839,24 @@ export const QST_HOECHSTSATZ = {
 export const QST_OHNE_DBA = { BR: .25 };
 
 /**
+ * Buchungen mehrerer Dateien zusammenführen. Überlappen sich Dateien, zählt jede
+ * Buchung einmal; zwei gleiche Buchungen in EINER Datei bleiben zwei Buchungen.
+ * Gleiche Regel wie vereinige() in engine/quellensteuer.py.
+ */
+export function vereinigeQstBuchungen(listen) {
+  const out = new Map(), tag = d => String(d || '').replace(/-/g, '').slice(0, 8);
+  for (const liste of listen) {
+    const je = new Map();
+    for (const b of liste) {
+      const k = JSON.stringify([tag(b.datum), tag(b.gebucht), b.symbol, b.aktion || '', b.steuer, b.text || '', b.eur.toFixed(4)]);
+      je.has(k) ? je.get(k).push(b) : je.set(k, [b]);
+    }
+    for (const [k, v] of je) if (v.length > (out.get(k)?.length || 0)) out.set(k, v);
+  }
+  return [...out.values()].flat();
+}
+
+/**
  * Anrechenbare Quellensteuer eines Steuerjahres. Die Grenze gilt je einzelnem
  * Kapitalertrag (§ 32d Abs. 5 EStG). Dividende, Steuer und Erstattung gehören über
  * die actionID zusammen (sonst Symbol + Ausschüttungsdatum); das Steuerjahr richtet
@@ -865,6 +883,40 @@ export function berechneAnrechenbareQst(buchungen, jahr) {
     else anrechenbar += Math.max(0, Math.min(e.qst, e.div * satz));
   }
   return { einbehalten: round2(einbehalten), anrechenbar: round2(anrechenbar), unbekannt: [...unbekannt], jeErtrag: je };
+}
+
+// ── OPTIONSBESTAND PRÜFEN ────────────────────────────────────────────────────
+/**
+ * Die App rechnet Optionen als Stillhaltergeschäfte (Verkauf = Prämie). Für gekaufte
+ * Optionen wäre das falsch. Diese Prüfung meldet sie und alle Fälle, in denen der
+ * Anfangsbestand nicht belegt ist. Gleiche Regeln wie engine/neuberechnung.py.
+ * datei: { von, trades:[{k,name,q,bar,datum}], offen:[{k,name,q}]|null, vor:[k] }
+ */
+export function pruefeOptionsbestand(dateien, jahr) {
+  jahr = String(jahr); const vj = String(+jahr - 1), pos = {}, name = {}, meldung = new Set(), lang = new Set();
+  const alle = new Map();
+  for (const d of dateien) for (const t of d.trades) alle.set(t.id || JSON.stringify(t), t);
+  const trades = [...alle.values()].sort((a, b) => (a.datum + (a.zeit || '')).localeCompare(b.datum + (b.zeit || '')));
+  const imJahr = trades.filter(t => t.datum.startsWith(jahr));
+  if (!imJahr.length) return [];
+  const vorjahr = dateien.filter(d => d.von.startsWith(vj) && d.offen), aktuell = dateien.filter(d => d.von.startsWith(jahr) && d.offen);
+  const belegt = vorjahr.length > 0;
+  for (const d of vorjahr) for (const p of d.offen) { pos[p.k] = p.q; name[p.k] = p.name; if (p.q > 1e-6) lang.add(p.name); }
+  if (!belegt) for (const t of trades) if (t.datum < jahr) pos[t.k] = (pos[t.k] || 0) + t.q;
+  const unklar = new Set(belegt ? [] : dateien.flatMap(d => d.vor || []));
+  for (const t of imJahr) {
+    name[t.k] = name[t.k] || t.name;
+    const davor = pos[t.k] || 0; pos[t.k] = davor + t.q;
+    if (unklar.has(t.k)) meldung.add(`${t.name}: Bestand aus dem Vorjahr. Bitte auch die Datei für ${vj} laden.`);
+    else if (Math.abs(t.bar) > .005 && (davor > 1e-6 || pos[t.k] > 1e-6)) lang.add(name[t.k]);
+  }
+  if (aktuell.length) {
+    const ende = {}; for (const d of aktuell) for (const p of d.offen) ende[p.k] = p.q;
+    for (const k of new Set(imJahr.map(t => t.k)))
+      if (!unklar.has(k) && Math.abs((pos[k] || 0) - (ende[k] || 0)) > 1e-6) meldung.add(`${name[k]}: Bestand am Jahresende errechnet ${pos[k]}, laut Broker ${ende[k] || 0}.`);
+  } else if (!belegt) meldung.add('Optionsbestand nicht belegbar: In den Dateien fehlt der Abschnitt OpenPositions.');
+  if (lang.size) meldung.add(`Gekaufte Optionen: ${[...lang].join(', ')}. Sie werden hier fälschlich als Stillhaltergeschäfte gerechnet und müssen einzeln geprüft werden.`);
+  return [...meldung];
 }
 
 // ── ACTIVITY XML PARSER ──────────────────────────────────────────────────────
@@ -1047,6 +1099,23 @@ export function parseActivityXML(xmlText) {
       multiplier:    parseFloat(el.getAttribute('multiplier') || '1'),
     }));
 
+  // Rohdaten für pruefeOptionsbestand(). Schlüssel conid bleibt bei Umbenennung gleich.
+  const TERMIN = ['OPT', 'FOP', 'WAR'], z = (e, a) => parseFloat((e.getAttribute(a) || '0').replace(/,/g, '')) || 0;
+  const istT = e => TERMIN.includes(e.getAttribute('assetCategory')), k = e => e.getAttribute('conid') || e.getAttribute('symbol');
+  const alleT = [...doc.querySelectorAll('Trades > Trade')].filter(e => istT(e) && ['EXECUTION', ''].includes(e.getAttribute('levelOfDetail') || ''));
+  const conids = Object.fromEntries([...alleT, ...posEls].map(e => [e.getAttribute('symbol'), k(e)]));
+  const vorEls = [...doc.querySelectorAll('PriorPeriodPosition')], vorAb = vorEls.map(e => e.getAttribute('date')).sort()[0];
+  const optBestand = {
+    von: fromDate.replace(/-/g, ''),
+    trades: alleT.map(e => ({
+      id: e.getAttribute('transactionID') || e.getAttribute('tradeID') || '', k: k(e), name: e.getAttribute('symbol'),
+      q: Math.abs(z(e, 'quantity')) * ((e.getAttribute('buySell') || '').startsWith('BUY') ? 1 : -1), bar: z(e, 'netCash'),
+      datum: (e.getAttribute('tradeDate') || '').replace(/-/g, ''), zeit: e.getAttribute('dateTime') || '' })),
+    offen: doc.querySelector('OpenPositions') ? posEls.filter(e => istT(e) && e.getAttribute('levelOfDetail') !== 'LOT')
+      .map(e => ({ k: k(e), name: e.getAttribute('symbol'), q: z(e, 'position') })) : null,
+    vor: vorEls.filter(e => e.getAttribute('date') === vorAb).map(e => e.getAttribute('conid') || conids[e.getAttribute('symbol')] || e.getAttribute('symbol')),
+  };
+
   // ── 7. Summary berechnen ──────────────────────────────────────
   const allTrades = [...trades, ...eaeTrades];
   const summary = buildActivitySummary(allTrades, positions, {});
@@ -1123,6 +1192,7 @@ export function parseActivityXML(xmlText) {
     yearlyResults,
     trades:       allTrades,
     eaeTrades,          // Separat für Journal/Options-Dokumentation
+    optBestand,
     qstBuchungen,       // Dividenden + Dividenden-Quellensteuer nach Ausschüttungsdatum
     dividends,          // Dividenden + QSt für Säule 2 (bereits um Korrekturbuchungen bereinigt)
     correctionBookings, // 2.14: ausgeschlossene Korrekturbuchungen (Transparenz/Audit-Trail)

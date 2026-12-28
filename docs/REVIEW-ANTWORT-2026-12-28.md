@@ -22,13 +22,18 @@
 | 9.3 Bericht | bestätigt | Doppelte Addition entfernt. |
 | A bis E als Tests | bestätigt | `tests/test_kap.mjs` (Browser, A bis E), `engine/tests/test_neuberechnung.py` (A, B, D, E). |
 
+# Antwort auf den zweiten Prüfbericht (Commit ed40cf2)
+
+| Befund | Ergebnis | Umsetzung |
+|---|---|---|
+| 1 Startbestand | bestätigt | Maßgeblich ist jetzt, ob die Vorjahresdatei den Abschnitt `OpenPositions` enthält, nicht ob die Datei vorhanden ist. Zusätzlich Gegenprobe: errechneter Bestand am Jahresende gegen `OpenPositions` des Steuerjahres. Fehlen beide Belege: Fehler. Positionen laufen über die `conid`, damit umbenannte Kontrakte erkannt werden. |
+| 2 Dubletten | teilweise | Die beiden Funktionen wichen voneinander ab. Das Beispiel (doppelt geladene Datei, 30 statt 15 EUR) trat in der App nicht auf, weil `sammleQst()` in `kap.html` vor dem Aufruf Dubletten entfernte, allerdings ohne `actionID` im Schlüssel. Jetzt gilt eine Regel in beiden Sprachen: über Dateien hinweg einmal, gleiche Buchungen innerhalb einer Datei bleiben erhalten. 14 gemeinsame Fälle in `tests/qst_faelle.json`, von beiden Testreihen gelesen. |
+| 3 Zeile 22 | Testlücke bestätigt | `teileZeile22()` herausgelöst und mit `fallbackFromTransactionList()` getestet. |
+| zusätzlich gefunden | behoben | Die Python-Engine zählte bei überlappenden Dateien Dividenden und Zinsen doppelt. Gemeldet wurde das nur, wenn auch Optionen vorhanden waren. Überlappende Zeiträume sind jetzt immer ein Fehler. |
+| zusätzlich gefunden | behoben | Befund 1 galt auch für den XML-Import der App: Sie rechnete gekaufte Optionen ohne Warnung als Stillhalterprämien. `pruefeOptionsbestand()` meldet das jetzt nach denselben Regeln wie die Engine. Die App warnt sichtbar, sperrt die Ausgabe aber nicht. |
+
 ## Teststart
 ```bash
-cd engine && pytest tests/            # 91 bestanden, 30 übersprungen
-cd .. && node --test tests/test_kap.mjs   # 11 bestanden
+cd engine && pytest tests/            # 111 bestanden, 30 übersprungen
+cd .. && node --test tests/test_kap.mjs   # 28 bestanden
 ```
-
-## Bitte noch prüfen
-1. Startbestand aus `OpenPositions`: Gibt es Fälle, in denen eine gekaufte Option trotzdem unbemerkt bleibt?
-2. `berechneAnrechenbareQst()` und `quellensteuer.py`: Rechnen beide in allen Fällen gleich?
-3. Aufteilung der Zeile 22 im PDF-Import.

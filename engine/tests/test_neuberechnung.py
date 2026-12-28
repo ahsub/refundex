@@ -13,7 +13,7 @@ def datei(tmp,j,t,l,bis='1231',c=(),rest=''):
 def basis(tmp, bis='1231', extra=()):
     a=datei(tmp,2024,[tr(1,'20240105','SELL',-1,100)],[
         li('20240110','BUY',-1000,'STK','A','I1',10), li('20240120','BUY',-2000,'STK','A','I1',10),
-        li('20240210','SELL',1500,'STK','A','I1',-10)])
+        li('20240210','SELL',1500,'STK','A','I1',-10)],rest='<OpenPositions><OpenPosition assetCategory="OPT" symbol="X P100" position="-1"/></OpenPositions>')
     b=datei(tmp,2025,[tr(2,'20250105','SELL',-1,1000),tr(3,'20250205','BUY',1,-400)],[
         li('20250105','SELL',900,'OPT'), li('20250105','SELL',900,'OPT',lv='Currency'),
         li('20250205','BUY',-360,'OPT'), li('20250301','DIV',100,'STK','A','I1'),
@@ -87,3 +87,26 @@ def test_verfall_mit_geldbetrag(tmp_path):
     assert any('EXP' in x for x in berechne(2025,basis(tmp_path,extra=[li('20250501','EXP',12,'OPT','X')]))[2])
 def test_corp_ohne_auswertung(tmp_path):
     assert any('Kapitalmaßnahme' in x for x in berechne(2025,basis(tmp_path,extra=[li('20250501','CORP',12,'STK','Q','I9')]))[2])
+
+# ── Fälle aus dem zweiten Review ──────────────────────────────────────────────
+PPP='<PriorPeriodPosition symbol="X P100" date="20241231"/>'
+LEER='<OpenPositions></OpenPositions>'
+def verkauf(tmp, rest24, rest25, t24=()):
+    """Option vor dem Datenbestand gekauft, 2025 verkauft"""
+    return berechne(2025,[datei(tmp,2024,t24,[li('20240110','DIV',1,'STK','A','I1')],rest=rest24),
+                          datei(tmp,2025,[tr(5,'20250105','SELL',-1,500)],[li('20250105','SELL',450,'OPT')],rest=rest25)])[2]
+def test_vorjahresdatei_ohne_bestand_und_eroeffnung(tmp_path):
+    assert any('unklar' in x for x in verkauf(tmp_path,'',PPP))
+def test_nur_jahresende_deckt_auf(tmp_path):      # ohne PriorPeriodPosition: errechnet -1, laut Broker 0
+    assert any('Jahresende' in x for x in verkauf(tmp_path,'',LEER))
+def test_ohne_jeden_beleg(tmp_path):
+    assert any('nicht belegbar' in x for x in verkauf(tmp_path,'',''))
+def test_neue_short_position_ist_in_ordnung(tmp_path):
+    assert verkauf(tmp_path,LEER,offen(-1))==[]
+def test_doppelte_datei_wird_gemeldet(tmp_path):
+    p=basis(tmp_path); assert any('überlappen' in x for x in berechne(2025,p+[p[1]])[2])
+def test_umbenannter_kontrakt(tmp_path):
+    c=lambda t: t.replace('<Trade ','<Trade conid="77" ')
+    p=datei(tmp_path,2025,[c(tr(5,'20250105','SELL',-1,500)),c(tr(6,'20250805','BUY',1,-100,sym='X1 P100'))],
+            [li('20250105','SELL',450,'OPT'),li('20250805','BUY',-90,'OPT')],rest=LEER)
+    assert berechne(2025,[p])[2]==[]

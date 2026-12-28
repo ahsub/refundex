@@ -3,13 +3,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { berechneAnrechenbareQst as qst, QST_HOECHSTSATZ, QST_OHNE_DBA, parseFlexFile } from '../modules/ko-flex.js';
+import { berechneAnrechenbareQst as qst, vereinigeQstBuchungen, pruefeOptionsbestand as bestand, QST_HOECHSTSATZ, QST_OHNE_DBA, parseFlexFile } from '../modules/ko-flex.js';
 
 const html = readFileSync(new URL('../kap.html', import.meta.url), 'utf8');
 const fn = name => html.match(new RegExp(`^function ${name}\\([\\s\\S]*?^}`, 'm'))[0];
 const lade = (...n) => new Function('loadProfile', 'document', `const round2=n=>Math.round(n*100)/100;${n.map(fn).join('\n')};return {${n.join(',')}}`)(
   () => ({ inhaber1: { kist: 9 }, inhaber2: { kist: 0 } }), { getElementById: () => ({ value: 'joint' }) });
-const { kapZeilen, zaehleInhaber, projiziereErgebnis, getKiStSummary } = lade('kapZeilen', 'zaehleInhaber', 'projiziereErgebnis', 'calcKirchensteuer', 'calcKiStFuerInhaber', 'getKiStSummary');
+const { teileZeile22, fallbackFromTransactionList, kapZeilen, zaehleInhaber, projiziereErgebnis, getKiStSummary } = lade('teileZeile22', 'fallbackFromTransactionList', 'kapZeilen', 'zaehleInhaber', 'projiziereErgebnis', 'calcKirchensteuer', 'calcKiStFuerInhaber', 'getKiStSummary');
 const kap = o => ({ divEur: 0, zinsEur: 0, optGain: 0, optLoss: 0, akGain: 0, akLoss: 0, whtEur: 0, fsa: 0, vorabpauschale: 0, ...o });
 const A = { divEur: 1000, optGain: 5000, optLoss: -3000 };
 const b = (steuer, eur, datum, o = {}) => ({ steuer, eur, datum, symbol: 'X', land: 'US', aktion: '1', ...o });
@@ -55,4 +55,36 @@ test('CSV-Import: Erstattung, Höchstsatz, Zinssteuer', () => {
     z('Withholding Tax', '', 'WITHHOLDING ON CREDIT INT', '20250105', -2, 1, 'EUR')].join('\n'));
   assert.equal(r.format, 'ki_flex_cash_csv');
   const y = r.yearlyResults['2025']; assert.deepEqual([y.z7_dividenden, y.z14_zinsen, y.z41_quellensteuer], [100, 10, 10]);
+});
+// Dieselbe Datei prüft engine/tests/test_quellensteuer.py: beide Rechenwege müssen übereinstimmen.
+for (const f of JSON.parse(readFileSync(new URL('./qst_faelle.json', import.meta.url), 'utf8')))
+  test('Quellensteuer: ' + f.name, () => {
+    const alle = vereinigeQstBuchungen(f.dateien.map(d => d.map(b => ({ ...b, datum: b.datum.replace(/(....)(..)(..)/, '$1-$2-$3') }))));
+    const r = qst(alle, 2025); assert.equal(r.anrechenbar, f.soll_2025); assert.equal(r.unbekannt.length, f.ungeklaert);
+  });
+test('Zeile 22: Aufteilung aus der Transaktionsliste', () => {
+  const T = 'Transaction and Capital Changes';
+  const liste = [T, 'X P100 Sell to Open 1 5,000.00 5,000.00', 'X P100 Buy to Close 1 (3,000.00) 2,000.00', T, 'X P100 Buy to Close 1 (3,000.00) 2,000.00'];
+  const fb = fallbackFromTransactionList(liste);
+  assert.deepEqual([fb.gains, fb.losses], [5000, 3000]);                          // zweiter Bericht zählt nicht
+  assert.deepEqual(teileZeile22(4000, fb), { optionen: 3000, sonst: 1000 });
+  assert.deepEqual(teileZeile22(3000.4, fb), { optionen: 3000.4, sonst: 0 });     // Rundung
+  assert.deepEqual(teileZeile22(4000, null), { optionen: 4000, sonst: 0 });
+  assert.equal(fallbackFromTransactionList(['ohne Liste']), null);
+  const z = kapZeilen(kap({ optGain: 5000, optLoss: -3000, sonstVerlust: 1000 }), 2025); assert.deepEqual([z.z19, z.z22], [1000, 4000]);
+});
+const t = (datum, q, bar, k = 'X', name = k) => ({ datum, q, bar, k, name });
+const dt = (von, trades, offen, vor = []) => ({ von, trades, offen: offen && Object.entries(offen).map(([k, q]) => ({ k, name: k, q })), vor });
+test('Optionsbestand: Stillhalter ohne Meldung', () => {
+  assert.deepEqual(bestand([dt('20250101', [t('20250105', -1, 500), t('20250205', 1, -100)], {})], 2025), []);
+  assert.deepEqual(bestand([dt('20240101', [], { X: -1 }), dt('20250101', [t('20250205', 1, -100)], {})], 2025), []);
+  assert.deepEqual(bestand([dt('20250101', [t('20250105', -2, 143, '77', 'A'), t('20250815', 2, 0, '77', 'A1')], {})], 2025), []);  // umbenannt
+});
+test('Optionsbestand: gekaufte und unbelegte Positionen werden gemeldet', () => {
+  const m = (d, re) => assert.ok(bestand(d, 2025).some(x => re.test(x)), JSON.stringify(bestand(d, 2025)));
+  m([dt('20250101', [t('20250105', 1, -100), t('20250205', -1, 500)], {})], /Gekaufte/);
+  m([dt('20240101', [], { X: 1 }), dt('20250101', [t('20250105', -1, 500)], {})], /Gekaufte/);
+  m([dt('20240101', [], null), dt('20250101', [t('20250105', -1, 500)], {}, ['X'])], /Vorjahr/);
+  m([dt('20240101', [], null), dt('20250101', [t('20250105', -1, 500)], {})], /Jahresende/);
+  m([dt('20250101', [t('20250105', -1, 500)], null)], /nicht belegbar/);
 });

@@ -12,19 +12,35 @@ from config import DBA_SAETZE, OHNE_DBA
 DIV = ('Dividends', 'Payment In Lieu Of Dividends')
 
 
-def lies_buchungen(roots):
+def vereinige(listen):
+    """Buchungen mehrerer Dateien zusammenführen. Überlappen sich Dateien, zählt jede
+    Buchung einmal; zwei gleiche Buchungen in EINER Datei bleiben zwei Buchungen.
+    Gleiche Regel wie vereinigeQstBuchungen() in modules/ko-flex.js."""
     out = {}
+    for liste in listen:
+        je = {}
+        for b in liste:
+            je.setdefault((b['datum'], b['gebucht'].replace('-', '')[:8], b['symbol'], b['aktion'], b['steuer'], b['text'], f"{b['eur']:.4f}"), []).append(b)
+        for k, v in je.items():
+            if len(v) > len(out.get(k, [])): out[k] = v
+    return [b for v in out.values() for b in v]
+
+
+def lies_buchungen(roots):
+    listen = []
     for r in roots:
+        liste = []; listen.append(liste)
         for e in r.iter('CashTransaction'):
             typ = e.get('type', '')
             if typ not in DIV + ('Withholding Tax',) or e.get('levelOfDetail', 'SUMMARY') != 'SUMMARY' or not e.get('symbol'):
                 continue
-            b = dict(datum=(e.get('settleDate') or e.get('dateTime') or e.get('reportDate') or '').replace('-', '')[:8],
-                     gebucht=e.get('reportDate', ''), symbol=e.get('symbol'), aktion=e.get('actionID', ''),
-                     land=e.get('issuerCountryCode') or ''.join(re.findall(r'- ([A-Z]{2}) TAX\b', e.get('description', ''))[:1]), steuer=typ == 'Withholding Tax', text=e.get('description', ''),
-                     eur=float(e.get('amount') or 0) * float(e.get('fxRateToBase') or 1))
-            out[tuple(b.values())] = b
-    return list(out.values())
+            liste.append(dict(
+                datum=(e.get('settleDate') or e.get('dateTime') or e.get('reportDate') or '').replace('-', '')[:8],
+                gebucht=e.get('reportDate', ''), symbol=e.get('symbol'), aktion=e.get('actionID', ''),
+                land=e.get('issuerCountryCode') or ''.join(re.findall(r'- ([A-Z]{2}) TAX\b', e.get('description', ''))[:1]),
+                steuer=typ == 'Withholding Tax', text=e.get('description', ''),
+                eur=float(e.get('amount') or 0) * float(e.get('fxRateToBase') or 1)))
+    return vereinige(listen)
 
 
 def anrechenbar(buchungen, jahr):
